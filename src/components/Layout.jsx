@@ -2,14 +2,18 @@ import { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Package, GitCompare, Users, CreditCard,
-  LogOut, Building2, Menu, X, Settings, CalendarDays, ScanLine, Inbox, Truck
+  LogOut, Building2, Menu, X, Settings, CalendarDays, ScanLine, Inbox, Truck, MapPin
 } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import Wordmark from './Wordmark';
 
 export default function Layout({ children, auth, onLogout }) {
-  const { user, organization, org_role } = auth;
+  const { user, organization, org_role, site_ids } = auth;
+  // A member limited to sites sees where they work under the organization name.
+  const mySiteNames = Array.isArray(site_ids)
+    ? (organization?.sites || []).filter(s => site_ids.includes(s.site_id)).map(s => s.name)
+    : [];
   const { t } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [queueCounts, setQueueCounts] = useState({ inbox: 0, matches: 0, shipments: 0, shipmentsHot: false });
@@ -60,6 +64,7 @@ export default function Layout({ children, auth, onLogout }) {
     {
       labelKey: 'navSectionOrg',
       items: [
+        { to: '/sites',        icon: MapPin,     labelKey: 'navSites', adminOnly: true },
         { to: '/team',         icon: Users,      labelKey: 'navTeam' },
         { to: '/subscription', icon: CreditCard, labelKey: 'navSubscription' },
         { to: '/settings',     icon: Settings,   labelKey: 'navSettings', adminOnly: true },
@@ -96,8 +101,8 @@ export default function Layout({ children, auth, onLogout }) {
             >
               {organization?.name}
             </p>
-            <p className="text-xs text-slate-500 capitalize truncate leading-tight mt-0.5">
-              {organization?.type}
+            <p className="text-xs text-slate-500 capitalize truncate leading-tight mt-0.5" data-testid="sidebar-org-sub">
+              {mySiteNames.length > 0 ? <span className="normal-case">{mySiteNames.join(', ')}</span> : organization?.type}
             </p>
           </div>
         </div>

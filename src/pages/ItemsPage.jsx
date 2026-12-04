@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
+import useSites from '../hooks/useSites';
 
 const STATUS_COLORS = {
   active:    'bg-emerald-50 text-emerald-700',
@@ -38,7 +39,7 @@ const toLocalYMD = (d) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-export default function ItemsPage() {
+export default function ItemsPage({ auth }) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [searchParams] = useSearchParams();
@@ -59,6 +60,9 @@ export default function ItemsPage() {
   const [pendingMatchesOnly, setPendingMatchesOnly] = useState(stored.pendingMatchesOnly || false);
   const [pendingContactOnly, setPendingContactOnly] = useState(urlPendingContact || stored.pendingContactOnly || false);
   const [eventFilter, setEventFilter] = useState(stored.eventFilter || '');
+  const [siteFilter, setSiteFilter] = useState(stored.siteFilter || '');
+  const { sites, mySiteIds } = useSites(auth);
+  const visibleSites = mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id));
   const [dateFrom, setDateFrom] = useState(stored.dateFrom || '');
   const [dateTo, setDateTo] = useState(stored.dateTo || '');
   const [datePreset, setDatePreset] = useState(stored.datePreset || '');
@@ -70,7 +74,7 @@ export default function ItemsPage() {
   const filtersRef = useRef(null);
 
   const fetchItems = useCallback(async (offset = 0, opts) => {
-    const { statuses, categories, identified, pending, pendingContact, evtId, q, dFrom, dTo, sBy, sDir } = opts;
+    const { statuses, categories, identified, pending, pendingContact, evtId, siteId, q, dFrom, dTo, sBy, sDir } = opts;
     const params = { limit: PAGE_SIZE, offset };
     if (sBy && sBy !== 'created_at') { params.sort_by = sBy; }
     if (sDir && sDir !== 'desc') { params.sort_dir = sDir; }
@@ -80,6 +84,7 @@ export default function ItemsPage() {
     if (pending) params.has_pending_matches = true;
     if (pendingContact) params.pending_contact_only = true;
     if (evtId) params.event_id = evtId;
+    if (siteId) params.site_id = siteId;
     if (q) params.q = q;
     if (dFrom) params.date_from = new Date(`${dFrom}T00:00:00`).toISOString();
     if (dTo) params.date_to = new Date(`${dTo}T23:59:59.999`).toISOString();
@@ -94,12 +99,13 @@ export default function ItemsPage() {
     pending: pendingMatchesOnly,
     pendingContact: pendingContactOnly,
     evtId: eventFilter,
+    siteId: siteFilter,
     q: search,
     dFrom: dateFrom,
     dTo: dateTo,
     sBy: sortBy,
     sDir: sortDir,
-  }), [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, search, dateFrom, dateTo, sortBy, sortDir]);
+  }), [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, search, dateFrom, dateTo, sortBy, sortDir]);
 
   useEffect(() => {
     setLoading(true);
@@ -133,12 +139,12 @@ export default function ItemsPage() {
     try {
       sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({
         search, selectedStatuses, selectedCategories, identifiedOnly,
-        pendingMatchesOnly, pendingContactOnly, eventFilter, dateFrom, dateTo, datePreset,
+        pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, dateFrom, dateTo, datePreset,
         sortBy, sortDir,
       }));
     } catch {}
   }, [search, selectedStatuses, selectedCategories, identifiedOnly,
-      pendingMatchesOnly, pendingContactOnly, eventFilter, dateFrom, dateTo, datePreset,
+      pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, dateFrom, dateTo, datePreset,
       sortBy, sortDir]);
 
   // Close filters popover on outside click
@@ -191,9 +197,10 @@ export default function ItemsPage() {
     if (pendingMatchesOnly) n += 1;
     if (pendingContactOnly) n += 1;
     if (eventFilter) n += 1;
+    if (siteFilter) n += 1;
     if (datePreset) n += 1;
     return n;
-  }, [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, datePreset]);
+  }, [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, datePreset]);
 
   const clearAll = () => {
     setSelectedStatuses([]);
@@ -202,6 +209,7 @@ export default function ItemsPage() {
     setPendingMatchesOnly(false);
     setPendingContactOnly(false);
     setEventFilter('');
+    setSiteFilter('');
     clearDates();
   };
 
@@ -257,6 +265,11 @@ export default function ItemsPage() {
   if (eventFilter) {
     const evt = events.find(e => e.event_id === eventFilter);
     chips.push({ key: 'event', label: evt ? evt.name : t('chipEvent'), onRemove: () => setEventFilter('') });
+  }
+  if (siteFilter) {
+    const st = sites.find(s => s.site_id === siteFilter);
+    const label = siteFilter === 'none' ? t('itemSiteOrgLevel') : (st ? st.name : t('chipSite'));
+    chips.push({ key: 'site', label, onRemove: () => setSiteFilter('') });
   }
 
   const isEmpty = items.length === 0;
@@ -501,6 +514,25 @@ export default function ItemsPage() {
                 </label>
               </div>
 
+              {/* Site (only if the organization has sites) */}
+              {visibleSites.length > 1 || (mySiteIds === null && visibleSites.length > 0) ? (
+                <div className="px-4 py-3 border-b border-slate-100">
+                  <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-2">{t('chipSite')}</p>
+                  <select
+                    data-testid="items-site-filter"
+                    value={siteFilter}
+                    onChange={(e) => setSiteFilter(e.target.value)}
+                    className="w-full h-9 px-2 bg-white border border-slate-300 rounded-md text-sm text-slate-700 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+                  >
+                    <option value="">{t('itemsAllSites')}</option>
+                    {visibleSites.map(st => (
+                      <option key={st.site_id} value={st.site_id}>{st.name}</option>
+                    ))}
+                    {mySiteIds === null && <option value="none">{t('itemSiteOrgLevel')}</option>}
+                  </select>
+                </div>
+              ) : null}
+
               {/* Event (only if any exists) */}
               {events.length > 0 && (
                 <div className="px-4 py-3">
@@ -605,7 +637,10 @@ export default function ItemsPage() {
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 line-clamp-1">{item.address || '—'}</p>
+                          <p className="text-xs text-slate-500 line-clamp-1">
+                            {item.site_name && <span className="font-medium text-slate-600">{item.site_name} · </span>}
+                            {item.address || '—'}
+                          </p>
                         </div>
                       </div>
                     </td>

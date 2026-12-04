@@ -244,9 +244,8 @@ function SignaturePanel({ lastLookup, onSigned, onSkip, requireSignature }) {
 
 // ── Main page ────────────────────────────────────────────────────────────────
 
-export default function ConfirmPickupPage({ auth }) {
+export default function ConfirmPickupPage() {
   const { t } = useI18n();
-  const requireSignature = auth?.organization?.require_delivery_signature ?? false;
 
   const [mode, setMode] = useState('entry'); // 'entry' | 'preview' | 'signature' | 'done'
   const [codeInput, setCodeInput] = useState('');
@@ -258,6 +257,8 @@ export default function ConfirmPickupPage({ auth }) {
   const [preview, setPreview] = useState(null);
   const [lastLookup, setLastLookup] = useState(null);
   const scanRef = useRef(null);
+  // Decided by the site holding the item, so it comes with each lookup.
+  const requireSignature = !!preview?.requires_signature;
 
   useEffect(() => {
     if (tab === 'scan' && scanRef.current) scanRef.current.focus();
@@ -287,7 +288,8 @@ export default function ConfirmPickupPage({ auth }) {
     } catch (err) {
       const s = err?.response?.status;
       const detail = err?.response?.data?.detail;
-      if (s === 404) setError(t('pickupNotFound'));
+      if (detail?.code === 'wrong_site') setError(t('pickupWrongSite').replace('{site}', detail.site_name));
+      else if (s === 404) setError(t('pickupNotFound'));
       else if (s === 410) setError(t('pickupExpired'));
       else if (s === 409) setError(t('pickupAlreadyConfirmed'));
       else if (s === 429) setError(t('pickupRateLimited'));
