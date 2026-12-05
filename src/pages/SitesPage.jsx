@@ -152,7 +152,6 @@ function CreateSiteModal({ open, onClose, onCreated, t, language, near }) {
             autoFocus
             value={name}
             maxLength={120}
-            placeholder={t('siteNamePlaceholder')}
             onChange={e => setName(e.target.value)}
           />
         </div>
