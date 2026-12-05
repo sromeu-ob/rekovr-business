@@ -1,6 +1,13 @@
-// Temporary local config — same suite pointed at the local dev stack
-// (vite on :3002, backend on :8001). Used to verify UI changes before deploy.
+// Same suite pointed at the local dev stack (vite on :3002, backend on :8001).
 import { defineConfig, devices } from '@playwright/test';
+
+// Local runs use the local backend and its sandbox database, never the test
+// environment's data. Start the backend with DB_NAME=rekovr_e2e on :8001 and
+// the app on :3002. Set before workers start, so they inherit it; explicit
+// environment variables still win.
+process.env.API_URL ??= 'http://localhost:8001';
+process.env.BIZ_FRONTEND_URL ??= 'http://localhost:3002';
+process.env.MONGODB_DB ??= 'rekovr_e2e';
 
 export default defineConfig({
   testDir: './tests',
@@ -26,7 +33,9 @@ export default defineConfig({
         ...devices['Desktop Chrome'],
         storageState: 'tests/.auth/business-admin.json',
         launchOptions: {
-          args: ['--enable-webgl', '--use-gl=swiftshader'],
+          // Headless Chromium has no WebGL without SwiftShader, and mapbox then
+          // throws on the new-item page, leaving it blank.
+          args: ['--enable-webgl', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
         },
       },
       dependencies: ['setup'],

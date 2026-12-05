@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { BIZ_ADMIN_EMAIL, BIZ_ADMIN_PASSWORD } from './helpers/constants';
+import { BIZ_ADMIN_EMAIL, BIZ_ADMIN_PASSWORD, BIZ_ORG_NAME } from './helpers/constants';
 
 test.describe('Authentication', () => {
   test.use({ storageState: { cookies: [], origins: [] } }); // no pre-auth
@@ -30,7 +30,11 @@ test.describe('Authentication', () => {
     await page.getByTestId('login-password-input').fill(BIZ_ADMIN_PASSWORD);
     await page.getByTestId('login-submit-btn').click();
 
-    // Should redirect to dashboard
-    await expect(page.getByTestId('dashboard-heading')).toBeVisible({ timeout: 15_000 });
+    // Accounts in several orgs pick one first
+    const orgButton = page.getByRole('button', { name: BIZ_ORG_NAME });
+    if (await orgButton.isVisible({ timeout: 3_000 }).catch(() => false)) await orgButton.click();
+
+    // The home page is the operator inbox
+    await expect(page.getByTestId('home-heading')).toBeVisible({ timeout: 15_000 });
   });
 });

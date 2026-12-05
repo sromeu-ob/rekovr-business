@@ -27,19 +27,24 @@ export async function cleanupTestData(itemIds: string[] = []): Promise<void> {
 
     if (allItemIds.length > 0) {
       // 2. Delete matches involving these items
-      const matchResult = await db.collection('matches').deleteMany({
+      const matchFilter = {
         $or: [
           { lost_item_id: { $in: allItemIds } },
           { found_item_id: { $in: allItemIds } },
         ],
-      });
+      };
+      const matchIds = (
+        await db.collection('matches').find(matchFilter).project({ match_id: 1 }).toArray()
+      ).map((m) => m.match_id);
+      const matchResult = await db.collection('matches').deleteMany(matchFilter);
       console.log(`  Cleanup: deleted ${matchResult.deletedCount} matches`);
 
-      // 3. Delete notifications for these items
+      // 3. Delete notifications for these items and their matches only: this
+      //    database also holds manual test data, whose notifications must stay.
       const notifResult = await db.collection('notifications').deleteMany({
         $or: [
           { 'data.item_id': { $in: allItemIds } },
-          { 'data.match_id': { $exists: true } },
+          { 'data.match_id': { $in: matchIds } },
         ],
       });
       console.log(`  Cleanup: deleted ${notifResult.deletedCount} notifications`);
@@ -60,6 +65,13 @@ export async function cleanupTestData(itemIds: string[] = []): Promise<void> {
     await client.close();
   }
 }
+
+// Same shape the app writes (admin org form, settings): not a GeoJSON point.
+const E2E_ORG_LOCATION = {
+  latitude: 41.3851,
+  longitude: 2.1734,
+  address: 'Barcelona Airport',
+};
 
 /**
  * Ensure the test B2B org and users exist in the database.
@@ -182,11 +194,7 @@ export async function ensureTestInfrastructure(config: {
         slug: 'e2e-test-airport',
         subscription_plan: 'pro',
         subscription_status: 'active',
-        default_location: {
-          type: 'Point',
-          coordinates: [2.1734, 41.3851],
-          address: 'Barcelona Airport',
-        },
+        default_location: E2E_ORG_LOCATION,
         operator_visibility: 'shared',
         members: [
           {
@@ -201,6 +209,15 @@ export async function ensureTestInfrastructure(config: {
       org = { organization_id: orgId };
       console.log(`  Created org: ${config.orgName} (${orgId})`);
     } else {
+      // Orgs seeded by earlier versions of this file hold a GeoJSON point,
+      // which the new-item map cannot read (it crashes on NaN coordinates).
+      if (org.default_location?.latitude == null) {
+        await db.collection('organizations').updateOne(
+          { organization_id: org.organization_id },
+          { $set: { default_location: E2E_ORG_LOCATION } },
+        );
+      }
+
       // Ensure bizUser is a member
       const isMember = org.members?.some(
         (m: any) => m.user_id === bizUser!.user_id,

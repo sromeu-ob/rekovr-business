@@ -30,13 +30,14 @@ test.describe('Team Page', () => {
     const operatorBtn = adminPage.getByTestId('invite-role-operator');
     const adminBtn = adminPage.getByTestId('invite-role-admin');
 
-    // Switch to admin
+    // The selected role is the raised segment (shadow-sm in TeamPage)
     await adminBtn.click();
-    await expect(adminBtn).toHaveClass(/bg-zinc-900/);
+    await expect(adminBtn).toHaveClass(/shadow-sm/);
+    await expect(operatorBtn).not.toHaveClass(/shadow-sm/);
 
-    // Switch back to operator
     await operatorBtn.click();
-    await expect(operatorBtn).toHaveClass(/bg-zinc-900/);
+    await expect(operatorBtn).toHaveClass(/shadow-sm/);
+    await expect(adminBtn).not.toHaveClass(/shadow-sm/);
   });
 
   test('closing invite form toggles visibility', async ({ adminPage }) => {

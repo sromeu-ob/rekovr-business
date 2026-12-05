@@ -416,6 +416,7 @@ export default function SettingsPage({ auth }) {
                   <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{t('verificationEnabledDesc')}</p>
                 </div>
                 <Toggle
+                  testId="verification-toggle"
                   enabled={!!orgConfig.verification_enabled}
                   onChange={(v) => setOrgConfig(c => ({ ...c, verification_enabled: v }))}
                 />
@@ -431,6 +432,7 @@ export default function SettingsPage({ auth }) {
                   <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{t('autoAcceptEnabledDesc')}</p>
                 </div>
                 <Toggle
+                  testId="auto-accept-toggle"
                   enabled={!!orgConfig.auto_accept_enabled}
                   onChange={(v) => setOrgConfig(c => ({ ...c, auto_accept_enabled: v }))}
                 />

@@ -392,6 +392,7 @@ export default function ItemsPage({ auth }) {
                       <button
                         key={s}
                         type="button"
+                        data-testid={`filter-status-${s}`}
                         onClick={() => toggleStatus(s)}
                         className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
                           checked
