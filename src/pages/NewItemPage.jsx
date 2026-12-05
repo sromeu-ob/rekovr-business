@@ -526,7 +526,7 @@ export default function NewItemPage({ auth }) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-slate-100 lg:btn-brand lg:text-white text-slate-700 rounded-md text-sm font-medium hover:bg-slate-200 lg:hover:bg-teal-700 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 lg:bg-linear-135 lg:from-teal-600 lg:to-cyan-600 lg:hover:from-teal-700 lg:hover:to-cyan-700 lg:text-white rounded-md text-sm font-medium transition-colors"
               >
                 <Upload size={16} />
                 {t('uploadPhotos')}
