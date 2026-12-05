@@ -5,8 +5,9 @@ import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import { Badge, Button, Card, EmptyState, Input, Label, Modal, PageHeader } from '../components/ui';
 import LocationSearchInput from '../components/LocationSearchInput';
+import LocationPreview from '../components/LocationPreview';
 
-export default function SitesPage() {
+export default function SitesPage({ auth }) {
   const { t, language } = useI18n();
   const [sites, setSites] = useState(null);
   const [error, setError] = useState(null);
@@ -98,12 +99,13 @@ export default function SitesPage() {
         onCreated={() => { setCreating(false); load(); }}
         t={t}
         language={language}
+        near={auth?.organization?.default_location}
       />
     </div>
   );
 }
 
-function CreateSiteModal({ open, onClose, onCreated, t, language }) {
+function CreateSiteModal({ open, onClose, onCreated, t, language, near }) {
   const [name, setName] = useState('');
   const [location, setLocation] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -156,14 +158,31 @@ function CreateSiteModal({ open, onClose, onCreated, t, language }) {
         </div>
         <div>
           <Label>{t('siteLocation')}</Label>
-          <LocationSearchInput
-            language={language}
-            placeholder={t('siteLocationPlaceholder')}
-            onSelect={({ latitude, longitude, address }) => setLocation({ latitude, longitude, address })}
-          />
-          <p className="text-xs text-slate-400 mt-1.5">
-            {location?.address || t('siteLocationHint')}
-          </p>
+          {location ? (
+            <LocationPreview
+              location={location}
+              action={(
+                <button
+                  type="button"
+                  onClick={() => setLocation(null)}
+                  className="text-xs text-slate-500 hover:text-slate-900 underline underline-offset-2 flex-shrink-0"
+                  data-testid="site-location-remove"
+                >
+                  {t('locationChange')}
+                </button>
+              )}
+            />
+          ) : (
+            <>
+              <LocationSearchInput
+                language={language}
+                near={near}
+                placeholder={t('siteLocationPlaceholder')}
+                onSelect={({ latitude, longitude, address }) => setLocation({ latitude, longitude, address })}
+              />
+              <p className="text-xs text-slate-400 mt-1.5">{t('siteLocationHint')}</p>
+            </>
+          )}
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
       </form>

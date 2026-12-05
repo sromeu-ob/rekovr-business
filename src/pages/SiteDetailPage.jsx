@@ -8,6 +8,7 @@ import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import { Button, Card, Input, Label, Modal } from '../components/ui';
 import LocationSearchInput from '../components/LocationSearchInput';
+import LocationPreview from '../components/LocationPreview';
 import Toggle from '../components/Toggle';
 import { COUNTRIES } from '../lib/countries';
 
@@ -28,7 +29,7 @@ function errorText(err, fallback) {
   return Array.isArray(detail) ? detail.join(', ') : detail || fallback;
 }
 
-export default function SiteDetailPage() {
+export default function SiteDetailPage({ auth }) {
   const { siteId } = useParams();
   const navigate = useNavigate();
   const { t, language } = useI18n();
@@ -108,11 +109,15 @@ export default function SiteDetailPage() {
             </div>
           </div>
           <div className="px-6 py-5 space-y-3">
-            <p className="text-sm text-slate-900">
-              {site.default_location?.address || <span className="text-slate-500">{t('sitesUsesOrgLocation')}</span>}
-            </p>
+            {site.default_location ? (
+              <LocationPreview location={site.default_location} />
+            ) : (
+              <p className="text-sm text-slate-500">{t('sitesUsesOrgLocation')}</p>
+            )}
             <LocationSearchInput
+              key={site.default_location?.address || 'org'}
               language={language}
+              near={site.default_location || auth?.organization?.default_location}
               placeholder={t('siteLocationPlaceholder')}
               onSelect={({ latitude, longitude, address }) => saveLocation({ latitude, longitude, address })}
             />

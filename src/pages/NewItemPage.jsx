@@ -606,6 +606,7 @@ export default function NewItemPage({ auth }) {
                 <div className="absolute top-2 left-2 right-2 z-10 max-w-md">
                   <LocationSearchInput
                     onSelect={handleSearchSelect}
+                    near={orgDefaultLocation}
                     language={language}
                     placeholder={t('searchForAddress')}
                   />
