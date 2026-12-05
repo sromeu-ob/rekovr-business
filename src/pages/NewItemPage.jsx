@@ -68,6 +68,7 @@ export default function NewItemPage({ auth }) {
 
   // Initial map center: item coords (edit) or org default or Barcelona
   const [initialCenter, setInitialCenter] = useState(null);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
 
   const orgDefaultLocation = auth?.organization?.default_location;
 
@@ -142,12 +143,40 @@ export default function NewItemPage({ auth }) {
         ? [orgDefaultLocation.longitude, orgDefaultLocation.latitude]
         : [2.1734, 41.3851]);
 
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: defaultCenter,
-      zoom: 13,
-    });
+    // Pre-set location state from initialCenter (edit) or orgDefault (create).
+    // Done before building the map so the form still has a location when the
+    // map cannot be built.
+    if (!initialCenter && orgDefaultLocation) {
+      updateLocationFromCoords(
+        orgDefaultLocation.latitude,
+        orgDefaultLocation.longitude,
+        orgDefaultLocation.address || null,
+      );
+    }
+
+    let map;
+    try {
+      map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: 'mapbox://styles/mapbox/streets-v12',
+        center: defaultCenter,
+        zoom: 13,
+      });
+    } catch (err) {
+      // No WebGL (locked-down corporate machines, VMs, old hardware): the
+      // constructor throws, and left uncaught it blanks the whole page. The
+      // address search above the map still sets the location without it.
+      console.warn('Mapbox map unavailable:', err?.message);
+      setMapUnavailable(true);
+      if (!isEdit && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => setLocationWithReverseGeocode(pos.coords.latitude, pos.coords.longitude),
+          () => {},
+        );
+      }
+      return () => { mapInitializedRef.current = false; };
+    }
+    setMapUnavailable(false);
     mapRef.current = map;
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
@@ -156,17 +185,6 @@ export default function NewItemPage({ auth }) {
       .setLngLat(defaultCenter)
       .addTo(map);
     markerRef.current = marker;
-
-    // Pre-set location state from initialCenter (edit) or orgDefault (create)
-    if (initialCenter) {
-      // location already set from item load — don't overwrite address
-    } else if (orgDefaultLocation) {
-      updateLocationFromCoords(
-        orgDefaultLocation.latitude,
-        orgDefaultLocation.longitude,
-        orgDefaultLocation.address || null,
-      );
-    }
 
     marker.on('dragend', () => {
       const { lat: mLat, lng: mLng } = marker.getLngLat();
@@ -597,9 +615,17 @@ export default function NewItemPage({ auth }) {
                   ref={mapContainerRef}
                   className="w-full h-full"
                 />
+                {mapUnavailable && (
+                  <div
+                    data-testid="map-unavailable"
+                    className="absolute inset-0 flex items-end justify-center p-4 bg-slate-50 border border-slate-200 rounded-md"
+                  >
+                    <p className="text-xs text-slate-500 text-center max-w-sm">{t('mapUnavailable')}</p>
+                  </div>
+                )}
               </div>
               {address && (
-                <p className="mt-1.5 text-xs text-slate-400 truncate">{address}</p>
+                <p data-testid="location-address" className="mt-1.5 text-xs text-slate-400 truncate">{address}</p>
               )}
             </div>
 

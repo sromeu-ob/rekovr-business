@@ -572,6 +572,7 @@ const translations = {
     registerAnother: 'Register another',
     viewItems: 'View items',
     searchForAddress: 'Search for an address...',
+    mapUnavailable: 'The map can\'t be shown in this browser. Search for the address above.',
     // Identified owner (document)
     identifiedOwner: 'Identified owner',
     identifiedOwnerMatched: 'Matched',
@@ -1214,6 +1215,7 @@ const translations = {
     registerAnother: 'Registrar otro',
     viewItems: 'Ver objetos',
     searchForAddress: 'Buscar una dirección...',
+    mapUnavailable: 'El mapa no se puede mostrar en este navegador. Busca la dirección arriba.',
     // Identified owner (document)
     identifiedOwner: 'Propietario identificado',
     identifiedOwnerMatched: 'Vinculado',
@@ -1856,6 +1858,7 @@ const translations = {
     registerAnother: 'Registrar un altre',
     viewItems: 'Veure objectes',
     searchForAddress: 'Cerca una adreça...',
+    mapUnavailable: 'El mapa no es pot mostrar en aquest navegador. Cerca l\'adreça a dalt.',
     // Identified owner (document)
     identifiedOwner: 'Propietari identificat',
     identifiedOwnerMatched: 'Vinculat',
