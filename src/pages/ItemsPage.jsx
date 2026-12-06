@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown } from 'lucide-react';
+import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown, List, LayoutGrid } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import useSites from '../hooks/useSites';
@@ -22,6 +22,73 @@ const CATEGORIES = [
 const PAGE_SIZE = 30;
 
 const FILTERS_STORAGE_KEY = 'items_filters_v1';
+// List or cards: a working preference, so it outlives the tab (unlike filters)
+const VIEW_STORAGE_KEY = 'items_view_v1';
+
+// Orders offered in the cards view, which has no column headers to click
+const CARD_SORTS = [
+  { value: 'created_at:desc', label: 'sortRegisteredNewest' },
+  { value: 'date_time:desc',  label: 'sortFoundNewest' },
+  { value: 'date_time:asc',   label: 'sortFoundOldest' },
+  { value: 'title:asc',       label: 'sortTitleAZ' },
+];
+
+function formatWhen(item) {
+  const d = new Date(item.date_time || item.created_at);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.toLocaleDateString()} · ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function ItemCard({ item, t, onOpen }) {
+  const pending = item.pending_matches || 0;
+  const owner = item.identified_owner;
+  return (
+    <button
+      type="button"
+      data-testid={`item-card-${item.item_id}`}
+      onClick={onOpen}
+      className="group text-left bg-white rounded-lg border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+    >
+      <div className="relative aspect-[4/3] bg-slate-100">
+        {item.photos?.[0] ? (
+          <img src={item.photos[0]} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Package size={28} className="text-slate-300" />
+          </div>
+        )}
+        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5">
+          {pending > 0 ? (
+            <span className="inline-flex px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[11px] font-medium tabular-nums ring-1 ring-amber-200">
+              {t('itemsCardPending').replace('{n}', pending)}
+            </span>
+          ) : <span />}
+          {item.status && item.status !== 'active' && (
+            <span className={`inline-flex px-1.5 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-white/60 ${STATUS_COLORS[item.status] || 'bg-slate-100 text-slate-500'}`}>
+              {t(`status_${item.status}`)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="px-3 py-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
+          {owner && (
+            <span
+              title={owner.owner_name || t('identifiedOwner')}
+              className={`flex-shrink-0 inline-flex ${owner.matched_user_id ? 'text-emerald-600' : 'text-amber-600'}`}
+            >
+              {owner.matched_user_id ? <UserCheck size={13} /> : <IdCard size={13} />}
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-slate-500 truncate mt-0.5">
+          {item.site_name ? `${item.site_name} · ` : ''}{formatWhen(item)}
+        </p>
+      </div>
+    </button>
+  );
+}
 
 const loadStoredFilters = () => {
   try {
@@ -74,6 +141,13 @@ export default function ItemsPage({ auth }) {
 
   // UI
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem(VIEW_STORAGE_KEY) === 'cards' ? 'cards' : 'list'; } catch { return 'list'; }
+  });
+  const changeView = (v) => {
+    setView(v);
+    try { localStorage.setItem(VIEW_STORAGE_KEY, v); } catch {}
+  };
   const filtersRef = useRef(null);
 
   const fetchItems = useCallback(async (offset = 0, opts) => {
@@ -327,8 +401,8 @@ export default function ItemsPage({ auth }) {
       </div>
 
       {/* Primary bar: search + filters trigger */}
-      <div className="flex items-center gap-3 mb-3">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-wrap items-center gap-3 mb-3">
+        <div className="relative flex-1 min-w-[10rem] max-w-md">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             data-testid="items-search"
@@ -556,6 +630,43 @@ export default function ItemsPage({ auth }) {
             </div>
           )}
         </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          {view === 'cards' && (
+            <select
+              data-testid="items-card-sort"
+              aria-label={t('sortLabel')}
+              value={CARD_SORTS.some(o => o.value === `${sortBy}:${sortDir}`) ? `${sortBy}:${sortDir}` : ''}
+              onChange={(e) => {
+                const [field, dir] = e.target.value.split(':');
+                setSortBy(field);
+                setSortDir(dir);
+              }}
+              className="h-9 px-2.5 bg-white border border-slate-200 rounded-md text-sm text-slate-700 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
+            >
+              <option value="" disabled hidden>{t('sortLabel')}</option>
+              {CARD_SORTS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+            </select>
+          )}
+          <div role="group" aria-label={t('viewLabel')} className="inline-flex h-9 p-0.5 bg-slate-100 rounded-md">
+            {[['list', List, 'viewList'], ['cards', LayoutGrid, 'viewCards']].map(([v, Icon, label]) => (
+              <button
+                key={v}
+                type="button"
+                data-testid={`items-view-${v}`}
+                aria-pressed={view === v}
+                title={t(label)}
+                aria-label={t(label)}
+                onClick={() => changeView(v)}
+                className={`inline-flex items-center justify-center w-9 rounded transition-colors ${
+                  view === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Active filter chips */}
@@ -601,6 +712,13 @@ export default function ItemsPage({ auth }) {
         </div>
       ) : (
         <>
+          {view === 'cards' ? (
+            <div data-testid="items-cards" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+              {items.map(item => (
+                <ItemCard key={item.item_id} item={item} t={t} onOpen={() => navigate(`/items/${item.item_id}`)} />
+              ))}
+            </div>
+          ) : (
           <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
             <table data-testid="items-table" className="w-full">
               <thead>
@@ -675,6 +793,7 @@ export default function ItemsPage({ auth }) {
               </tbody>
             </table>
           </div>
+          )}
 
           {items.length < total && (
             <button
