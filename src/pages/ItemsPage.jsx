@@ -142,7 +142,7 @@ export default function ItemsPage({ auth }) {
   // UI
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState(() => {
-    try { return localStorage.getItem(VIEW_STORAGE_KEY) === 'cards' ? 'cards' : 'list'; } catch { return 'list'; }
+    try { return localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'cards'; } catch { return 'cards'; }
   });
   const changeView = (v) => {
     setView(v);
