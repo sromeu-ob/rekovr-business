@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, UserPlus, Mail, Clock, Shield, Wrench, Loader2, MapPin } from 'lucide-react';
+import { Users, UserPlus, Mail, Clock, Shield, Wrench, Loader2, MapPin, Pencil, UserMinus } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import { Button, Modal } from '../components/ui';
@@ -57,8 +57,10 @@ export default function TeamPage({ auth }) {
   const [loading, setLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [inviteForm, setInviteForm] = useState({ email: '', name: '', role: 'operator', site_ids: [] });
-  const [editing, setEditing] = useState(null);   // member whose sites are being edited
+  const [editing, setEditing] = useState(null);   // member being edited
+  const [editRole, setEditRole] = useState('operator');
   const [editSites, setEditSites] = useState([]);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState(null);
   const { sites } = useSites(auth);
@@ -66,6 +68,53 @@ export default function TeamPage({ auth }) {
   const [inviteResult, setInviteResult] = useState(null);
 
   const isAdmin = auth?.org_role === 'admin';
+  const myUserId = auth?.user?.user_id;
+
+  const openEdit = (m) => {
+    setEditing(m);
+    setEditRole(m.role);
+    setEditSites(m.site_ids || []);
+    setConfirmRemove(false);
+    setEditError(null);
+  };
+
+  // The backend's refusals, in the reader's language
+  const editErrorText = (err) => {
+    const detail = err.response?.data?.detail;
+    if (detail === 'The organization needs at least one admin') return t('teamNeedsAdmin');
+    return detail || t('failedToSave');
+  };
+
+  const saveMember = async () => {
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await api.put(`/business/auth/team/${editing.user_id}`, {
+        role: editRole,
+        ...(editRole === 'operator' && { site_ids: editSites }),
+      });
+      setEditing(null);
+      fetchTeam();
+    } catch (err) {
+      setEditError(editErrorText(err));
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const removeMember = async () => {
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await api.delete(`/business/auth/team/${editing.user_id}`);
+      setEditing(null);
+      fetchTeam();
+    } catch (err) {
+      setEditError(editErrorText(err));
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   const ROLE_LABELS = {
     admin: 'Admin',
@@ -234,20 +283,25 @@ export default function TeamPage({ auth }) {
                         </p>
                       )}
                     </div>
-                    {isAdmin && sites.length > 0 && m.role === 'operator' && (
-                      <button
-                        type="button"
-                        data-testid={`member-edit-sites-${m.user_id}`}
-                        onClick={() => { setEditing(m); setEditSites(m.site_ids || []); setEditError(null); }}
-                        className="text-xs text-slate-500 hover:text-slate-900 px-2 py-1 rounded-md hover:bg-slate-100"
-                      >
-                        {t('teamEditSites')}
-                      </button>
-                    )}
-                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium ${rc.style}`}>
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium flex-shrink-0 ${rc.style}`}>
                       <RoleIcon size={11} />
                       {ROLE_LABELS[m.role] || m.role}
                     </span>
+                    {isAdmin && (
+                      m.user_id === myUserId ? (
+                        <span className="w-[4.75rem] text-right text-xs text-slate-400 flex-shrink-0">{t('teamYou')}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={`member-edit-${m.user_id}`}
+                          onClick={() => openEdit(m)}
+                          className="inline-flex items-center gap-1.5 w-[4.75rem] justify-center text-xs font-medium text-slate-700 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 flex-shrink-0"
+                        >
+                          <Pencil size={12} />
+                          {t('teamEdit')}
+                        </button>
+                      )
+                    )}
                   </div>
                 );
               })}
@@ -288,34 +342,81 @@ export default function TeamPage({ auth }) {
       <Modal
         open={!!editing}
         onClose={() => setEditing(null)}
-        title={editing ? t('teamEditSitesTitle').replace('{name}', editing.name || editing.email) : ''}
-        footer={<>
+        title={editing ? t('teamEditTitle').replace('{name}', editing.name || editing.email) : ''}
+        footer={confirmRemove ? <>
+          <Button variant="ghost" onClick={() => { setConfirmRemove(false); setEditError(null); }}>{t('cancel')}</Button>
+          <Button variant="destructive" loading={editSaving} data-testid="member-remove-confirm" onClick={removeMember}>
+            {t('teamRemoveConfirm')}
+          </Button>
+        </> : <>
           <Button variant="ghost" onClick={() => setEditing(null)}>{t('cancel')}</Button>
-          <Button
-            variant="primary"
-            loading={editSaving}
-            data-testid="member-sites-save"
-            onClick={async () => {
-              setEditSaving(true);
-              setEditError(null);
-              try {
-                await api.put(`/business/auth/team/${editing.user_id}`, { site_ids: editSites });
-                setEditing(null);
-                fetchTeam();
-              } catch (err) {
-                setEditError(err.response?.data?.detail || t('failedToSave'));
-              } finally {
-                setEditSaving(false);
-              }
-            }}
-          >
+          <Button variant="primary" loading={editSaving} data-testid="member-save" onClick={saveMember}>
             {t('saveChanges')}
           </Button>
         </>}
       >
-        <SitePicker sites={sites} value={editSites} onChange={setEditSites} />
-        <p className="text-xs text-slate-400 mt-3">{t('teamSitesHint')}</p>
-        {editError && <p className="text-sm text-red-600 mt-2">{editError}</p>}
+        {editing && (confirmRemove ? (
+          <div data-testid="member-remove-warning">
+            <p className="text-sm text-slate-700">
+              {t('teamRemoveWarning').replace('{name}', editing.name || editing.email)}
+            </p>
+            <p className="text-xs text-slate-500 mt-2">{t('teamRemoveNote')}</p>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            <div>
+              <p className="text-xs font-medium text-slate-500 mb-1.5">{t('teamRoleLabel')}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {['operator', 'admin'].map(r => {
+                  const Icon = ROLE_CONFIG[r].icon;
+                  const on = editRole === r;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      data-testid={`member-role-${r}`}
+                      onClick={() => setEditRole(r)}
+                      className={`text-left px-3 py-2.5 rounded-md border transition-colors ${
+                        on ? 'border-slate-900 ring-1 ring-slate-900 bg-slate-50' : 'border-slate-200 hover:border-slate-400'
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-slate-900">
+                        <Icon size={13} /> {ROLE_LABELS[r]}
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">{t(r === 'admin' ? 'teamRoleAdminDesc' : 'teamRoleOperatorDesc')}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {sites.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-slate-500 mb-1.5">{t('teamSitesLabel')}</p>
+                {editRole === 'operator' ? (
+                  <>
+                    <SitePicker sites={sites} value={editSites} onChange={setEditSites} />
+                    <p className="text-xs text-slate-400 mt-1.5">{t('teamSitesHint')}</p>
+                  </>
+                ) : (
+                  <p className="text-xs text-slate-500">{t('teamAdminAllSites')}</p>
+                )}
+              </div>
+            )}
+
+            <div className="pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                data-testid="member-remove"
+                onClick={() => { setConfirmRemove(true); setEditError(null); }}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-red-600 hover:text-red-700"
+              >
+                <UserMinus size={14} /> {t('teamRemove')}
+              </button>
+            </div>
+          </div>
+        ))}
+        {editError && <p className="text-sm text-red-600 mt-3" data-testid="member-edit-error">{editError}</p>}
       </Modal>
     </div>
   );
