@@ -11,6 +11,23 @@ test.describe('New Item Page', () => {
     await expect(adminPage.getByTestId('publish-item-btn')).toBeVisible();
   });
 
+  // Without WebGL the Mapbox constructor throws; uncaught, it blanked the page.
+  test('form still works when the browser has no WebGL', async ({ adminPage }) => {
+    await adminPage.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type: string, ...args: unknown[]) {
+        if (/webgl/i.test(type)) return null;
+        return original.call(this, type, ...args);
+      } as typeof original;
+    });
+    await adminPage.goto('/items/new');
+
+    await expect(adminPage.getByTestId('item-title-input')).toBeVisible();
+    await expect(adminPage.getByTestId('map-unavailable')).toBeVisible();
+    // The org's default location is still preset, so the item can be published.
+    await expect(adminPage.getByTestId('location-address')).not.toBeEmpty();
+  });
+
   test('back button navigates to items list', async ({ adminPage }) => {
     await adminPage.goto('/items/new');
     await adminPage.getByTestId('back-btn').click();

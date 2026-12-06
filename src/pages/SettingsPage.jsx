@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { QrCode, Save, RotateCcw, Loader2, CheckCircle, AlertTriangle, Truck } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
+import McpConnectionsSection from '../mcp/McpConnectionsSection'; // MCP (isolated feature — remove with src/mcp/)
+import LostFormSection from '../lostform/LostFormSection'; // lost-report form (isolated feature — remove with src/lostform/)
 import { COUNTRIES } from '../lib/countries';
 
 function Toggle({ enabled, onChange, testId }) {
@@ -250,6 +252,10 @@ export default function SettingsPage({ auth }) {
           </div>
         </div>
 
+        <LostFormSection />
+
+        <McpConnectionsSection />
+
         {/* Fee Policy */}
         <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
           <CardHeader
@@ -416,6 +422,7 @@ export default function SettingsPage({ auth }) {
                   <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{t('verificationEnabledDesc')}</p>
                 </div>
                 <Toggle
+                  testId="verification-toggle"
                   enabled={!!orgConfig.verification_enabled}
                   onChange={(v) => setOrgConfig(c => ({ ...c, verification_enabled: v }))}
                 />
@@ -431,6 +438,7 @@ export default function SettingsPage({ auth }) {
                   <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{t('autoAcceptEnabledDesc')}</p>
                 </div>
                 <Toggle
+                  testId="auto-accept-toggle"
                   enabled={!!orgConfig.auto_accept_enabled}
                   onChange={(v) => setOrgConfig(c => ({ ...c, auto_accept_enabled: v }))}
                 />

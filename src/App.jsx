@@ -10,10 +10,14 @@ import HomePage from './pages/HomePage';
 import DashboardPage from './pages/DashboardPage';
 import ItemsPage from './pages/ItemsPage';
 import NewItemPage from './pages/NewItemPage';
+import BatchItemPage from './pages/BatchItemPage';
+import ConnectMcpPage from './mcp/ConnectMcpPage'; // MCP for organizations (isolated feature — remove with src/mcp/)
 import ItemDetailPage from './pages/ItemDetailPage';
 import MatchesPage from './pages/MatchesPage';
 import ItemMatchesPage from './pages/ItemMatchesPage';
 import TeamPage from './pages/TeamPage';
+import SitesPage from './pages/SitesPage';
+import SiteDetailPage from './pages/SiteDetailPage';
 import SubscriptionPage from './pages/SubscriptionPage';
 import SettingsPage from './pages/SettingsPage';
 import EventsPage from './pages/EventsPage';
@@ -73,6 +77,8 @@ export default function App() {
           auth ? <Navigate to="/" replace /> : <LoginPage onLogin={handleLogin} />
         } />
 
+        <Route path="/connect/mcp" element={<ConnectMcpPage auth={auth} />} />
+
         <Route path="/accept-invite" element={
           <AcceptInvitePage onLogin={handleLogin} />
         } />
@@ -109,6 +115,14 @@ export default function App() {
           </ProtectedRoute>
         } />
 
+        <Route path="/items/batch" element={
+          <ProtectedRoute auth={auth}>
+            <AppShell auth={auth} onLogout={handleLogout}>
+              <BatchItemPage auth={auth} />
+            </AppShell>
+          </ProtectedRoute>
+        } />
+
         <Route path="/items/:itemId/edit" element={
           <ProtectedRoute auth={auth}>
             <AppShell auth={auth} onLogout={handleLogout}>
@@ -137,6 +151,22 @@ export default function App() {
           <ProtectedRoute auth={auth}>
             <AppShell auth={auth} onLogout={handleLogout}>
               <ItemMatchesPage auth={auth} />
+            </AppShell>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/sites" element={
+          <ProtectedRoute auth={auth}>
+            <AppShell auth={auth} onLogout={handleLogout}>
+              {auth?.org_role === 'admin' ? <SitesPage auth={auth} /> : <Navigate to="/" replace />}
+            </AppShell>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/sites/:siteId" element={
+          <ProtectedRoute auth={auth}>
+            <AppShell auth={auth} onLogout={handleLogout}>
+              {auth?.org_role === 'admin' ? <SiteDetailPage auth={auth} /> : <Navigate to="/" replace />}
             </AppShell>
           </ProtectedRoute>
         } />

@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown } from 'lucide-react';
+import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown, List, LayoutGrid, Layers } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
+import useSites from '../hooks/useSites';
 
 const STATUS_COLORS = {
   active:    'bg-emerald-50 text-emerald-700',
@@ -21,6 +22,73 @@ const CATEGORIES = [
 const PAGE_SIZE = 30;
 
 const FILTERS_STORAGE_KEY = 'items_filters_v1';
+// List or cards: a working preference, so it outlives the tab (unlike filters)
+const VIEW_STORAGE_KEY = 'items_view_v1';
+
+// Orders offered in the cards view, which has no column headers to click
+const CARD_SORTS = [
+  { value: 'created_at:desc', label: 'sortRegisteredNewest' },
+  { value: 'date_time:desc',  label: 'sortFoundNewest' },
+  { value: 'date_time:asc',   label: 'sortFoundOldest' },
+  { value: 'title:asc',       label: 'sortTitleAZ' },
+];
+
+function formatWhen(item) {
+  const d = new Date(item.date_time || item.created_at);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.toLocaleDateString()} · ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+function ItemCard({ item, t, onOpen }) {
+  const pending = item.pending_matches || 0;
+  const owner = item.identified_owner;
+  return (
+    <button
+      type="button"
+      data-testid={`item-card-${item.item_id}`}
+      onClick={onOpen}
+      className="group text-left bg-white rounded-lg border border-slate-200 overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+    >
+      <div className="relative aspect-[4/3] bg-slate-100">
+        {item.photos?.[0] ? (
+          <img src={item.photos[0]} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Package size={28} className="text-slate-300" />
+          </div>
+        )}
+        <div className="absolute top-2 left-2 right-2 flex items-start justify-between gap-1.5">
+          {pending > 0 ? (
+            <span className="inline-flex px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[11px] font-medium tabular-nums ring-1 ring-amber-200">
+              {t('itemsCardPending').replace('{n}', pending)}
+            </span>
+          ) : <span />}
+          {item.status && item.status !== 'active' && (
+            <span className={`inline-flex px-1.5 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-white/60 ${STATUS_COLORS[item.status] || 'bg-slate-100 text-slate-500'}`}>
+              {t(`status_${item.status}`)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="px-3 py-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
+          {owner && (
+            <span
+              title={owner.owner_name || t('identifiedOwner')}
+              className={`flex-shrink-0 inline-flex ${owner.matched_user_id ? 'text-emerald-600' : 'text-amber-600'}`}
+            >
+              {owner.matched_user_id ? <UserCheck size={13} /> : <IdCard size={13} />}
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-slate-500 truncate mt-0.5">
+          {item.site_name ? `${item.site_name} · ` : ''}{formatWhen(item)}
+        </p>
+      </div>
+    </button>
+  );
+}
 
 const loadStoredFilters = () => {
   try {
@@ -38,7 +106,7 @@ const toLocalYMD = (d) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
-export default function ItemsPage() {
+export default function ItemsPage({ auth }) {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [searchParams] = useSearchParams();
@@ -49,7 +117,10 @@ export default function ItemsPage() {
   const [events, setEvents] = useState([]);
 
   // Filters — rehydrated from sessionStorage; URL params override (deep links from Home)
-  const stored = loadStoredFilters() || {};
+  // A site deep link (from the Reports breakdown) opens that site's items on
+  // their own, without filters left over from an earlier visit.
+  const urlSite = searchParams.get('site');
+  const stored = urlSite ? {} : (loadStoredFilters() || {});
   const urlPendingContact = searchParams.get('pending_contact') === 'true';
   const [searchInput, setSearchInput] = useState(stored.search || '');
   const [search, setSearch] = useState(stored.search || '');
@@ -59,6 +130,9 @@ export default function ItemsPage() {
   const [pendingMatchesOnly, setPendingMatchesOnly] = useState(stored.pendingMatchesOnly || false);
   const [pendingContactOnly, setPendingContactOnly] = useState(urlPendingContact || stored.pendingContactOnly || false);
   const [eventFilter, setEventFilter] = useState(stored.eventFilter || '');
+  const [siteFilter, setSiteFilter] = useState(urlSite || stored.siteFilter || '');
+  const { sites, mySiteIds } = useSites(auth);
+  const visibleSites = mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id));
   const [dateFrom, setDateFrom] = useState(stored.dateFrom || '');
   const [dateTo, setDateTo] = useState(stored.dateTo || '');
   const [datePreset, setDatePreset] = useState(stored.datePreset || '');
@@ -67,10 +141,17 @@ export default function ItemsPage() {
 
   // UI
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem(VIEW_STORAGE_KEY) === 'list' ? 'list' : 'cards'; } catch { return 'cards'; }
+  });
+  const changeView = (v) => {
+    setView(v);
+    try { localStorage.setItem(VIEW_STORAGE_KEY, v); } catch {}
+  };
   const filtersRef = useRef(null);
 
   const fetchItems = useCallback(async (offset = 0, opts) => {
-    const { statuses, categories, identified, pending, pendingContact, evtId, q, dFrom, dTo, sBy, sDir } = opts;
+    const { statuses, categories, identified, pending, pendingContact, evtId, siteId, q, dFrom, dTo, sBy, sDir } = opts;
     const params = { limit: PAGE_SIZE, offset };
     if (sBy && sBy !== 'created_at') { params.sort_by = sBy; }
     if (sDir && sDir !== 'desc') { params.sort_dir = sDir; }
@@ -80,6 +161,7 @@ export default function ItemsPage() {
     if (pending) params.has_pending_matches = true;
     if (pendingContact) params.pending_contact_only = true;
     if (evtId) params.event_id = evtId;
+    if (siteId) params.site_id = siteId;
     if (q) params.q = q;
     if (dFrom) params.date_from = new Date(`${dFrom}T00:00:00`).toISOString();
     if (dTo) params.date_to = new Date(`${dTo}T23:59:59.999`).toISOString();
@@ -94,12 +176,13 @@ export default function ItemsPage() {
     pending: pendingMatchesOnly,
     pendingContact: pendingContactOnly,
     evtId: eventFilter,
+    siteId: siteFilter,
     q: search,
     dFrom: dateFrom,
     dTo: dateTo,
     sBy: sortBy,
     sDir: sortDir,
-  }), [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, search, dateFrom, dateTo, sortBy, sortDir]);
+  }), [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, search, dateFrom, dateTo, sortBy, sortDir]);
 
   useEffect(() => {
     setLoading(true);
@@ -133,12 +216,12 @@ export default function ItemsPage() {
     try {
       sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({
         search, selectedStatuses, selectedCategories, identifiedOnly,
-        pendingMatchesOnly, pendingContactOnly, eventFilter, dateFrom, dateTo, datePreset,
+        pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, dateFrom, dateTo, datePreset,
         sortBy, sortDir,
       }));
     } catch {}
   }, [search, selectedStatuses, selectedCategories, identifiedOnly,
-      pendingMatchesOnly, pendingContactOnly, eventFilter, dateFrom, dateTo, datePreset,
+      pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, dateFrom, dateTo, datePreset,
       sortBy, sortDir]);
 
   // Close filters popover on outside click
@@ -191,9 +274,10 @@ export default function ItemsPage() {
     if (pendingMatchesOnly) n += 1;
     if (pendingContactOnly) n += 1;
     if (eventFilter) n += 1;
+    if (siteFilter) n += 1;
     if (datePreset) n += 1;
     return n;
-  }, [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, datePreset]);
+  }, [selectedStatuses, selectedCategories, identifiedOnly, pendingMatchesOnly, pendingContactOnly, eventFilter, siteFilter, datePreset]);
 
   const clearAll = () => {
     setSelectedStatuses([]);
@@ -202,6 +286,7 @@ export default function ItemsPage() {
     setPendingMatchesOnly(false);
     setPendingContactOnly(false);
     setEventFilter('');
+    setSiteFilter('');
     clearDates();
   };
 
@@ -258,6 +343,11 @@ export default function ItemsPage() {
     const evt = events.find(e => e.event_id === eventFilter);
     chips.push({ key: 'event', label: evt ? evt.name : t('chipEvent'), onRemove: () => setEventFilter('') });
   }
+  if (siteFilter) {
+    const st = sites.find(s => s.site_id === siteFilter);
+    const label = siteFilter === 'none' ? t('itemSiteOrgLevel') : (st ? st.name : t('chipSite'));
+    chips.push({ key: 'site', label, onRemove: () => setSiteFilter('') });
+  }
 
   const isEmpty = items.length === 0;
   const noFiltersApplied = activeCount === 0 && !search;
@@ -300,19 +390,30 @@ export default function ItemsPage() {
             {total} items
           </p>
         </div>
-        <button
-          data-testid="new-item-btn"
-          className="flex items-center gap-2 px-4 py-2 btn-brand text-white rounded-md text-sm font-medium transition-colors"
-          onClick={() => navigate('/items/new')}
-        >
-          <Plus size={15} />
-          {t('newItem')}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            data-testid="batch-item-btn"
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-md text-sm font-medium transition-colors"
+            onClick={() => navigate('/items/batch')}
+            title={t('batchTitle')}
+          >
+            <Layers size={15} />
+            <span className="hidden sm:inline">{t('batchButton')}</span>
+          </button>
+          <button
+            data-testid="new-item-btn"
+            className="flex items-center gap-2 px-4 py-2 btn-brand text-white rounded-md text-sm font-medium transition-colors"
+            onClick={() => navigate('/items/new')}
+          >
+            <Plus size={15} />
+            {t('newItem')}
+          </button>
+        </div>
       </div>
 
       {/* Primary bar: search + filters trigger */}
-      <div className="flex items-center gap-3 mb-3">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-wrap items-center gap-3 mb-3">
+        <div className="relative flex-1 min-w-[10rem] max-w-md">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input
             data-testid="items-search"
@@ -379,6 +480,7 @@ export default function ItemsPage() {
                       <button
                         key={s}
                         type="button"
+                        data-testid={`filter-status-${s}`}
                         onClick={() => toggleStatus(s)}
                         className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
                           checked
@@ -501,6 +603,25 @@ export default function ItemsPage() {
                 </label>
               </div>
 
+              {/* Site (only if the organization has sites) */}
+              {visibleSites.length > 1 || (mySiteIds === null && visibleSites.length > 0) ? (
+                <div className="px-4 py-3 border-b border-slate-100">
+                  <p className="text-[11px] font-medium text-slate-400 uppercase tracking-wide mb-2">{t('chipSite')}</p>
+                  <select
+                    data-testid="items-site-filter"
+                    value={siteFilter}
+                    onChange={(e) => setSiteFilter(e.target.value)}
+                    className="w-full h-9 px-2 bg-white border border-slate-300 rounded-md text-sm text-slate-700 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+                  >
+                    <option value="">{t('itemsAllSites')}</option>
+                    {visibleSites.map(st => (
+                      <option key={st.site_id} value={st.site_id}>{st.name}</option>
+                    ))}
+                    {mySiteIds === null && <option value="none">{t('itemSiteOrgLevel')}</option>}
+                  </select>
+                </div>
+              ) : null}
+
               {/* Event (only if any exists) */}
               {events.length > 0 && (
                 <div className="px-4 py-3">
@@ -519,6 +640,43 @@ export default function ItemsPage() {
               )}
             </div>
           )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          {view === 'cards' && (
+            <select
+              data-testid="items-card-sort"
+              aria-label={t('sortLabel')}
+              value={CARD_SORTS.some(o => o.value === `${sortBy}:${sortDir}`) ? `${sortBy}:${sortDir}` : ''}
+              onChange={(e) => {
+                const [field, dir] = e.target.value.split(':');
+                setSortBy(field);
+                setSortDir(dir);
+              }}
+              className="h-9 px-2.5 bg-white border border-slate-200 rounded-md text-sm text-slate-700 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
+            >
+              <option value="" disabled hidden>{t('sortLabel')}</option>
+              {CARD_SORTS.map(o => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
+            </select>
+          )}
+          <div role="group" aria-label={t('viewLabel')} className="inline-flex h-9 p-0.5 bg-slate-100 rounded-md">
+            {[['list', List, 'viewList'], ['cards', LayoutGrid, 'viewCards']].map(([v, Icon, label]) => (
+              <button
+                key={v}
+                type="button"
+                data-testid={`items-view-${v}`}
+                aria-pressed={view === v}
+                title={t(label)}
+                aria-label={t(label)}
+                onClick={() => changeView(v)}
+                className={`inline-flex items-center justify-center w-9 rounded transition-colors ${
+                  view === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -565,6 +723,13 @@ export default function ItemsPage() {
         </div>
       ) : (
         <>
+          {view === 'cards' ? (
+            <div data-testid="items-cards" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+              {items.map(item => (
+                <ItemCard key={item.item_id} item={item} t={t} onOpen={() => navigate(`/items/${item.item_id}`)} />
+              ))}
+            </div>
+          ) : (
           <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
             <table data-testid="items-table" className="w-full">
               <thead>
@@ -605,7 +770,10 @@ export default function ItemsPage() {
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-slate-500 line-clamp-1">{item.address || '—'}</p>
+                          <p className="text-xs text-slate-500 line-clamp-1">
+                            {item.site_name && <span className="font-medium text-slate-600">{item.site_name} · </span>}
+                            {item.address || '—'}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -636,6 +804,7 @@ export default function ItemsPage() {
               </tbody>
             </table>
           </div>
+          )}
 
           {items.length < total && (
             <button

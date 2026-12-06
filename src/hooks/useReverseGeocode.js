@@ -11,7 +11,12 @@ export function useReverseGeocode() {
   return useCallback(async (lat, lng, { language } = {}) => {
     try {
       if (provider === 'google') {
-        return await googleReverseGeocode(lat, lng, { language });
+        try {
+          return await googleReverseGeocode(lat, lng, { language });
+        } catch (err) {
+          // Billing off or Geocoding API not enabled: Mapbox still names the place.
+          console.warn('Google reverse geocoding failed, trying Mapbox:', err);
+        }
       }
       return await mapboxReverseGeocode(lat, lng, { language });
     } catch (err) {

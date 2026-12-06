@@ -1,12 +1,13 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Camera, Upload, X, Sparkles, MapPin, CheckCircle, Plus, ArrowLeft, Loader2, IdCard, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Camera, Upload, X, Sparkles, MapPin, CheckCircle, Plus, ArrowLeft, Loader2, IdCard, ShieldCheck, AlertCircle, Layers } from 'lucide-react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import LocationSearchInput from '../components/LocationSearchInput';
 import { useReverseGeocode } from '../hooks/useReverseGeocode';
+import useSites from '../hooks/useSites';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -48,6 +49,14 @@ export default function NewItemPage({ auth }) {
   const [eventId, setEventId] = useState('');
   const [activeEvents, setActiveEvents] = useState([]);
 
+  // Site (centre) holding the item. A member limited to sites only sees theirs.
+  const { sites, mySiteIds } = useSites(auth);
+  const selectableSites = useMemo(
+    () => (mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id))),
+    [sites, mySiteIds],
+  );
+  const [siteId, setSiteId] = useState('');
+
   const [savedAddress, setSavedAddress] = useState('');
   const [savedLat, setSavedLat] = useState(null);
   const [savedLng, setSavedLng] = useState(null);
@@ -59,6 +68,7 @@ export default function NewItemPage({ auth }) {
 
   // Initial map center: item coords (edit) or org default or Barcelona
   const [initialCenter, setInitialCenter] = useState(null);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
 
   const orgDefaultLocation = auth?.organization?.default_location;
 
@@ -133,12 +143,40 @@ export default function NewItemPage({ auth }) {
         ? [orgDefaultLocation.longitude, orgDefaultLocation.latitude]
         : [2.1734, 41.3851]);
 
-    const map = new mapboxgl.Map({
-      container: mapContainerRef.current,
-      style: 'mapbox://styles/mapbox/streets-v12',
-      center: defaultCenter,
-      zoom: 13,
-    });
+    // Pre-set location state from initialCenter (edit) or orgDefault (create).
+    // Done before building the map so the form still has a location when the
+    // map cannot be built.
+    if (!initialCenter && orgDefaultLocation) {
+      updateLocationFromCoords(
+        orgDefaultLocation.latitude,
+        orgDefaultLocation.longitude,
+        orgDefaultLocation.address || null,
+      );
+    }
+
+    let map;
+    try {
+      map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: 'mapbox://styles/mapbox/streets-v12',
+        center: defaultCenter,
+        zoom: 13,
+      });
+    } catch (err) {
+      // No WebGL (locked-down corporate machines, VMs, old hardware): the
+      // constructor throws, and left uncaught it blanks the whole page. The
+      // address search above the map still sets the location without it.
+      console.warn('Mapbox map unavailable:', err?.message);
+      setMapUnavailable(true);
+      if (!isEdit && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => setLocationWithReverseGeocode(pos.coords.latitude, pos.coords.longitude),
+          () => {},
+        );
+      }
+      return () => { mapInitializedRef.current = false; };
+    }
+    setMapUnavailable(false);
     mapRef.current = map;
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
@@ -147,17 +185,6 @@ export default function NewItemPage({ auth }) {
       .setLngLat(defaultCenter)
       .addTo(map);
     markerRef.current = marker;
-
-    // Pre-set location state from initialCenter (edit) or orgDefault (create)
-    if (initialCenter) {
-      // location already set from item load — don't overwrite address
-    } else if (orgDefaultLocation) {
-      updateLocationFromCoords(
-        orgDefaultLocation.latitude,
-        orgDefaultLocation.longitude,
-        orgDefaultLocation.address || null,
-      );
-    }
 
     marker.on('dragend', () => {
       const { lat: mLat, lng: mLng } = marker.getLngLat();
@@ -190,6 +217,21 @@ export default function NewItemPage({ auth }) {
     if (mapRef.current) mapRef.current.flyTo({ center: [longitude, latitude], zoom: 15 });
     updateLocationFromCoords(latitude, longitude, newAddress);
   };
+
+  // A member limited to a single site registers there: preselect it and start
+  // the map at the site rather than at the organization's address.
+  const autoSitePickedRef = useRef(false);
+  useEffect(() => {
+    if (isEdit || autoSitePickedRef.current || mySiteIds === null) return;
+    if (selectableSites.length !== 1 || !mapRef.current) return;
+    autoSitePickedRef.current = true;
+    const only = selectableSites[0];
+    setSiteId(only.site_id);
+    const loc = only.default_location;
+    if (loc) handleSearchSelect({ latitude: loc.latitude, longitude: loc.longitude, address: loc.address });
+  // handleSearchSelect is recreated every render; the ref makes this run once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEdit, mySiteIds, selectableSites, loadingItem]);
 
   // ── Photo handling ───────────────────────────────────────────────────────────
 
@@ -324,6 +366,7 @@ export default function NewItemPage({ auth }) {
         ...(publicTitle && { public_title: publicTitle }),
         ...(publicDescription && { public_description: publicDescription }),
       ...(eventId && { event_id: eventId }),
+      ...(!isEdit && siteId && { site_id: siteId }),
       ...(identifiedOwner && identifiedOwner.owner_name?.trim() && identifiedOwner.doc_number?.trim() && {
         identified_owner: {
           doc_type: identifiedOwner.doc_type || 'other',
@@ -440,6 +483,17 @@ export default function NewItemPage({ auth }) {
             {isEdit ? t('editItem') : t('registerFoundItem')}
           </h2>
           <p className="text-sm text-slate-500">{t('takePhotoAndAI')}</p>
+          {!isEdit && (
+            <button
+              type="button"
+              data-testid="batch-link"
+              onClick={() => navigate('/items/batch')}
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline"
+            >
+              <Layers size={12} />
+              {t('batchLinkFromForm')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -483,7 +537,7 @@ export default function NewItemPage({ auth }) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-slate-100 lg:btn-brand lg:text-white text-slate-700 rounded-md text-sm font-medium hover:bg-slate-200 lg:hover:bg-teal-700 transition-colors"
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 lg:bg-linear-135 lg:from-teal-600 lg:to-cyan-600 lg:hover:from-teal-700 lg:hover:to-cyan-700 lg:text-white rounded-md text-sm font-medium transition-colors"
               >
                 <Upload size={16} />
                 {t('uploadPhotos')}
@@ -563,6 +617,7 @@ export default function NewItemPage({ auth }) {
                 <div className="absolute top-2 left-2 right-2 z-10 max-w-md">
                   <LocationSearchInput
                     onSelect={handleSearchSelect}
+                    near={orgDefaultLocation}
                     language={language}
                     placeholder={t('searchForAddress')}
                   />
@@ -572,9 +627,17 @@ export default function NewItemPage({ auth }) {
                   ref={mapContainerRef}
                   className="w-full h-full"
                 />
+                {mapUnavailable && (
+                  <div
+                    data-testid="map-unavailable"
+                    className="absolute inset-0 flex items-end justify-center p-4 bg-slate-50 border border-slate-200 rounded-md"
+                  >
+                    <p className="text-xs text-slate-500 text-center max-w-sm">{t('mapUnavailable')}</p>
+                  </div>
+                )}
               </div>
               {address && (
-                <p className="mt-1.5 text-xs text-slate-400 truncate">{address}</p>
+                <p data-testid="location-address" className="mt-1.5 text-xs text-slate-400 truncate">{address}</p>
               )}
             </div>
 
@@ -588,6 +651,32 @@ export default function NewItemPage({ auth }) {
                 className="w-full h-10 px-3 bg-white border border-slate-300 rounded-md text-sm text-slate-800 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
               />
             </div>
+
+            {/* Site selector */}
+            {!isEdit && selectableSites.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">{t('itemSite')}</label>
+                <select
+                  data-testid="item-site-select"
+                  value={siteId}
+                  required={mySiteIds !== null}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSiteId(id);
+                    const loc = sites.find(s => s.site_id === id)?.default_location;
+                    if (loc) handleSearchSelect({ latitude: loc.latitude, longitude: loc.longitude, address: loc.address });
+                  }}
+                  className="w-full h-10 px-3 bg-white border border-slate-300 rounded-md text-sm text-slate-800 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+                >
+                  {mySiteIds === null
+                    ? <option value="">{t('itemSiteOrgLevel')}</option>
+                    : selectableSites.length > 1 && <option value="" disabled>{t('itemSiteChoose')}</option>}
+                  {selectableSites.map(st => (
+                    <option key={st.site_id} value={st.site_id}>{st.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* Event selector */}
             {activeEvents.length > 0 && (

@@ -11,7 +11,8 @@ api.interceptors.response.use(
     if (
       error.response?.status === 401 &&
       !window.location.pathname.startsWith('/login') &&
-      !window.location.pathname.startsWith('/accept-invite')
+      !window.location.pathname.startsWith('/accept-invite') &&
+      !window.location.pathname.startsWith('/connect/mcp') // signs in on the page itself
     ) {
       window.location.href = '/login';
     }

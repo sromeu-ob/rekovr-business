@@ -4,7 +4,7 @@ import {
   ArrowLeft, MapPin, Clock, Tag, Sparkles, ChevronRight, CalendarDays,
   Pencil, HandshakeIcon, X, AlertTriangle, CheckCircle2, Loader2,
   Link, QrCode, Copy, Check, IdCard, UserCheck, Eye, EyeOff, Phone, Package,
-  Mail, Hourglass,
+  Mail, Hourglass, Building2, ArrowRightLeft,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import mapboxgl from 'mapbox-gl';
@@ -15,7 +15,8 @@ import DeliveryRecordCard from '../components/DeliveryRecordCard';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import ClaimInviteModal from '../components/ClaimInviteModal';
-import { ScoreRing } from '../components/ui';
+import { ScoreRing, Button, Modal, Select, Textarea, Label } from '../components/ui';
+import useSites from '../hooks/useSites';
 import { timeAgo } from '../lib/timeAgo';
 import { matchStatusLabel, coverageSubtext, matchStatusHint } from '../lib/matchStatus';
 
@@ -265,10 +266,27 @@ const TL_DOT = {
   match_accepted:      'bg-teal-500',
   match_rejected:      'bg-rose-400',
   delivered:           'bg-teal-500',
+  moved:               'bg-slate-500',
+  paid:                'bg-teal-400',
+  pickup_qr_issued:    'bg-teal-300',
+  pickup_confirmed:    'bg-teal-500',
+  shipment_delivered:  'bg-teal-500',
+  document_revealed:   'bg-violet-400',
+  owner_contacted:     'bg-sky-400',
+  claimant_invited:    'bg-sky-400',
 };
+
+function formatMoney(amount, currency) {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: (currency || 'eur').toUpperCase() }).format(amount || 0);
+  } catch {
+    return `${amount ?? 0} ${currency || ''}`.trim();
+  }
+}
 
 function timelineLabel(ev, t) {
   const pct = (s) => (s != null ? `${Math.round(s * 100)}%` : '—');
+  const byActor = (label) => (ev.actor_name ? `${label} · ${ev.actor_name}` : label);
   switch (ev.type) {
     case 'registered':
       return ev.actor_name
@@ -291,7 +309,33 @@ function timelineLabel(ev, t) {
         ? t('tlRejectedBy').replace('{name}', ev.actor_name)
         : t('tlRejected');
     case 'delivered':
-      return t('tlDelivered').replace('{name}', ev.recipient_name || '—');
+      return byActor(t('tlDelivered').replace('{name}', ev.recipient_name || '—'));
+    case 'paid':
+      return ev.covered
+        ? t('tlPaidCovered')
+        : t('tlPaid').replace('{amount}', formatMoney(ev.amount, ev.currency));
+    case 'pickup_qr_issued':
+      return t('tlPickupQr');
+    case 'pickup_confirmed':
+      return byActor(ev.signed && ev.recipient_name
+        ? t('tlPickupSigned').replace('{name}', ev.recipient_name)
+        : t('tlPickupConfirmed'));
+    case 'shipment_delivered':
+      return t('tlShipmentDelivered');
+    case 'document_revealed':
+      return byActor(t('tlDocRevealed'));
+    case 'owner_contacted':
+      return byActor(t('tlOwnerContacted'));
+    case 'claimant_invited':
+      return byActor(t(ev.resent ? 'tlClaimantReinvited' : 'tlClaimantInvited'));
+    case 'moved': {
+      const orgLevel = t('itemSiteOrgLevel');
+      const label = t('tlMoved')
+        .replace('{from}', ev.from_site_name || orgLevel)
+        .replace('{to}', ev.to_site_name || orgLevel);
+      const withActor = ev.actor_name ? `${label} · ${ev.actor_name}` : label;
+      return ev.note ? `${withActor} — “${ev.note}”` : withActor;
+    }
     default:
       return ev.type;
   }
@@ -371,10 +415,12 @@ function PanelCard({ icon: Icon, title, chip, children, testId }) {
   );
 }
 
-export default function ItemDetailPage() {
+export default function ItemDetailPage({ auth }) {
   const { itemId } = useParams();
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { sites, mySiteIds } = useSites(auth);
+  const [showMove, setShowMove] = useState(false);
 
   const [item, setItem] = useState(null);
   const [matches, setMatches] = useState([]);
@@ -643,6 +689,28 @@ export default function ItemDetailPage() {
             )}
             {eventName && (
               <FactRow icon={CalendarDays} label={t('eventLabel')} value={eventName} />
+            )}
+            {sites.length > 0 && (
+              <FactRow
+                icon={Building2}
+                label={t('itemSite')}
+                value={
+                  <span className="flex items-center gap-2" data-testid="item-site">
+                    <span>{item.site_name || t('itemSiteOrgLevel')}</span>
+                    {item.status === 'active' && (
+                      <button
+                        type="button"
+                        data-testid="item-move-open"
+                        onClick={() => setShowMove(true)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-900"
+                      >
+                        <ArrowRightLeft size={12} />
+                        {t('itemMove')}
+                      </button>
+                    )}
+                  </span>
+                }
+              />
             )}
             {item.address && (
               <FactRow icon={MapPin} label={t('locationLabel')} value={item.address} />
@@ -929,6 +997,28 @@ export default function ItemDetailPage() {
         />
       )}
 
+      {showMove && (
+        <MoveItemModal
+          item={item}
+          sites={sites}
+          canHoldAtOrgLevel={mySiteIds === null}
+          onClose={() => setShowMove(false)}
+          onMoved={(updated, targetId) => {
+            setShowMove(false);
+            // Sent to a site this member does not see: the item leaves their list.
+            if (mySiteIds !== null && !mySiteIds.includes(targetId)) {
+              navigate('/items');
+              return;
+            }
+            setItem(updated);
+            api.get(`/business/items/${itemId}/timeline`)
+              .then(r => setTimeline(r.data?.events || []))
+              .catch(() => {});
+          }}
+          t={t}
+        />
+      )}
+
       {showDirectDelivery && (
         <DirectDeliveryModal
           itemId={itemId}
@@ -940,5 +1030,67 @@ export default function ItemDetailPage() {
         />
       )}
     </div>
+  );
+}
+
+
+function MoveItemModal({ item, sites, canHoldAtOrgLevel, onClose, onMoved, t }) {
+  const current = item.site_id || '';
+  const targets = sites.filter(s => s.site_id !== current);
+  const [target, setTarget] = useState(targets[0]?.site_id ?? '');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function submit() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.post(`/business/items/${item.item_id}/move`, {
+        site_id: target || null,
+        note: note.trim() || null,
+      });
+      onMoved(res.data, target || null);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setError(Array.isArray(detail) ? detail.join(', ') : detail || t('failedToSave'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('itemMoveTitle')}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="primary" loading={saving} onClick={submit} data-testid="item-move-submit"
+          disabled={target === current || (targets.length === 0 && !(canHoldAtOrgLevel && current))}>
+          {t('itemMove')}
+        </Button>
+      </>}
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600">
+          {t('itemMoveFrom').replace('{site}', item.site_name || t('itemSiteOrgLevel'))}
+        </p>
+        <div>
+          <Label htmlFor="move-target">{t('itemMoveTo')}</Label>
+          <Select id="move-target" data-testid="item-move-target" value={target} onChange={e => setTarget(e.target.value)}>
+            {targets.map(s => <option key={s.site_id} value={s.site_id}>{s.name}</option>)}
+            {canHoldAtOrgLevel && current && <option value="">{t('itemSiteOrgLevel')}</option>}
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="move-note">{t('itemMoveNote')}</Label>
+          <Textarea id="move-note" rows={2} maxLength={500} value={note}
+            placeholder={t('itemMoveNotePlaceholder')} onChange={e => setNote(e.target.value)} />
+        </div>
+        <p className="text-xs text-slate-400">{t('itemMoveHint')}</p>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+      </div>
+    </Modal>
   );
 }

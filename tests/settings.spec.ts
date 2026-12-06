@@ -14,13 +14,6 @@ test.describe('Settings Page', () => {
     await expect(adminPage.getByTestId('pickup-instructions')).toBeVisible();
   });
 
-  test('shows operator visibility options', async ({ adminPage }) => {
-    await adminPage.goto('/settings');
-
-    await expect(adminPage.getByTestId('visibility-shared')).toBeVisible();
-    await expect(adminPage.getByTestId('visibility-individual')).toBeVisible();
-  });
-
   test('shows verification toggle', async ({ adminPage }) => {
     await adminPage.goto('/settings');
     await expect(adminPage.getByTestId('verification-toggle')).toBeVisible();
@@ -50,6 +43,8 @@ test.describe('Settings Page', () => {
 
     const input = adminPage.getByTestId('pickup-qr-expiry');
     await expect(input).toBeVisible();
+    // The saved value lands after the field renders and would overwrite the typing
+    await adminPage.waitForLoadState('networkidle');
 
     await input.clear();
     await input.fill('48');

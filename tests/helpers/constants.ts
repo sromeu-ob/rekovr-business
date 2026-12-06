@@ -28,6 +28,21 @@ export const BIZ_FRONTEND_URL = process.env.BIZ_FRONTEND_URL || 'https://test-bu
 export const MONGODB_URI = process.env.MONGODB_URI!;
 export const MONGODB_DB = process.env.MONGODB_DB || 'rekovr_database';
 
+// Hard guard: setup and teardown write to and delete from this database, and
+// the suite drives this API. Only a local stack, the test environment or a
+// sandbox database are allowed — never production.
+const apiHost = new URL(API_URL).hostname;
+if (!['localhost', '127.0.0.1'].includes(apiHost) && !apiHost.startsWith('test-')) {
+  throw new Error(`Refusing to run the E2E suite against ${apiHost}: only localhost or test-* hosts.`);
+}
+const mongoHost = (MONGODB_URI || '').replace(/^.*@/, '').split(/[/?]/)[0];
+if (!MONGODB_DB.toLowerCase().includes('e2e') && !mongoHost.toLowerCase().includes('test')) {
+  throw new Error(
+    `Refusing to run the E2E suite against database "${MONGODB_DB}" on ${mongoHost || '(unset)'}: ` +
+      'it must be a sandbox (name contains "e2e") or live on the test cluster.',
+  );
+}
+
 // Test location (Barcelona center)
 export const TEST_LOCATION = {
   latitude: 41.3851,
