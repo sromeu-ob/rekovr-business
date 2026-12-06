@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { QrCode, Save, RotateCcw, Loader2, CheckCircle, AlertTriangle, Truck } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
+import McpConnectionsSection from '../mcp/McpConnectionsSection'; // MCP (isolated feature — remove with src/mcp/)
 import { COUNTRIES } from '../lib/countries';
 
 function Toggle({ enabled, onChange, testId }) {
@@ -249,6 +250,8 @@ export default function SettingsPage({ auth }) {
             </div>
           </div>
         </div>
+
+        <McpConnectionsSection />
 
         {/* Fee Policy */}
         <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">

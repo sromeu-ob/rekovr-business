@@ -11,6 +11,7 @@ import DashboardPage from './pages/DashboardPage';
 import ItemsPage from './pages/ItemsPage';
 import NewItemPage from './pages/NewItemPage';
 import BatchItemPage from './pages/BatchItemPage';
+import ConnectMcpPage from './mcp/ConnectMcpPage'; // MCP for organizations (isolated feature — remove with src/mcp/)
 import ItemDetailPage from './pages/ItemDetailPage';
 import MatchesPage from './pages/MatchesPage';
 import ItemMatchesPage from './pages/ItemMatchesPage';
@@ -75,6 +76,8 @@ export default function App() {
         <Route path="/login" element={
           auth ? <Navigate to="/" replace /> : <LoginPage onLogin={handleLogin} />
         } />
+
+        <Route path="/connect/mcp" element={<ConnectMcpPage auth={auth} />} />
 
         <Route path="/accept-invite" element={
           <AcceptInvitePage onLogin={handleLogin} />
