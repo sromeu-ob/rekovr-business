@@ -267,10 +267,26 @@ const TL_DOT = {
   match_rejected:      'bg-rose-400',
   delivered:           'bg-teal-500',
   moved:               'bg-slate-500',
+  paid:                'bg-teal-400',
+  pickup_qr_issued:    'bg-teal-300',
+  pickup_confirmed:    'bg-teal-500',
+  shipment_delivered:  'bg-teal-500',
+  document_revealed:   'bg-violet-400',
+  owner_contacted:     'bg-sky-400',
+  claimant_invited:    'bg-sky-400',
 };
+
+function formatMoney(amount, currency) {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: (currency || 'eur').toUpperCase() }).format(amount || 0);
+  } catch {
+    return `${amount ?? 0} ${currency || ''}`.trim();
+  }
+}
 
 function timelineLabel(ev, t) {
   const pct = (s) => (s != null ? `${Math.round(s * 100)}%` : '—');
+  const byActor = (label) => (ev.actor_name ? `${label} · ${ev.actor_name}` : label);
   switch (ev.type) {
     case 'registered':
       return ev.actor_name
@@ -293,7 +309,25 @@ function timelineLabel(ev, t) {
         ? t('tlRejectedBy').replace('{name}', ev.actor_name)
         : t('tlRejected');
     case 'delivered':
-      return t('tlDelivered').replace('{name}', ev.recipient_name || '—');
+      return byActor(t('tlDelivered').replace('{name}', ev.recipient_name || '—'));
+    case 'paid':
+      return ev.covered
+        ? t('tlPaidCovered')
+        : t('tlPaid').replace('{amount}', formatMoney(ev.amount, ev.currency));
+    case 'pickup_qr_issued':
+      return t('tlPickupQr');
+    case 'pickup_confirmed':
+      return byActor(ev.signed && ev.recipient_name
+        ? t('tlPickupSigned').replace('{name}', ev.recipient_name)
+        : t('tlPickupConfirmed'));
+    case 'shipment_delivered':
+      return t('tlShipmentDelivered');
+    case 'document_revealed':
+      return byActor(t('tlDocRevealed'));
+    case 'owner_contacted':
+      return byActor(t('tlOwnerContacted'));
+    case 'claimant_invited':
+      return byActor(t(ev.resent ? 'tlClaimantReinvited' : 'tlClaimantInvited'));
     case 'moved': {
       const orgLevel = t('itemSiteOrgLevel');
       const label = t('tlMoved')
