@@ -50,7 +50,10 @@ export default function ItemsPage({ auth }) {
   const [events, setEvents] = useState([]);
 
   // Filters — rehydrated from sessionStorage; URL params override (deep links from Home)
-  const stored = loadStoredFilters() || {};
+  // A site deep link (from the Reports breakdown) opens that site's items on
+  // their own, without filters left over from an earlier visit.
+  const urlSite = searchParams.get('site');
+  const stored = urlSite ? {} : (loadStoredFilters() || {});
   const urlPendingContact = searchParams.get('pending_contact') === 'true';
   const [searchInput, setSearchInput] = useState(stored.search || '');
   const [search, setSearch] = useState(stored.search || '');
@@ -60,7 +63,7 @@ export default function ItemsPage({ auth }) {
   const [pendingMatchesOnly, setPendingMatchesOnly] = useState(stored.pendingMatchesOnly || false);
   const [pendingContactOnly, setPendingContactOnly] = useState(urlPendingContact || stored.pendingContactOnly || false);
   const [eventFilter, setEventFilter] = useState(stored.eventFilter || '');
-  const [siteFilter, setSiteFilter] = useState(stored.siteFilter || '');
+  const [siteFilter, setSiteFilter] = useState(urlSite || stored.siteFilter || '');
   const { sites, mySiteIds } = useSites(auth);
   const visibleSites = mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id));
   const [dateFrom, setDateFrom] = useState(stored.dateFrom || '');

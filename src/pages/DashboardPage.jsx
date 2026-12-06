@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Package, GitCompare, CheckCircle, TrendingUp, ArrowRight, Sparkles } from 'lucide-react';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
+import SitesBreakdown from '../components/SitesBreakdown';
 
 function StatCard({ icon: Icon, label, value, sub, testId }) {
   return (
@@ -46,6 +47,8 @@ export default function DashboardPage({ auth }) {
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState([]);
   const [eventFilter, setEventFilter] = useState('');
+  const [sitesData, setSitesData] = useState(null);
+  const hasSites = (auth?.organization?.sites || []).length > 0;
 
   useEffect(() => {
     api.get('/business/events', { params: { status: 'active' } })
@@ -61,6 +64,14 @@ export default function DashboardPage({ auth }) {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [eventFilter]);
+
+  useEffect(() => {
+    if (!hasSites) return;
+    const params = eventFilter ? { event_id: eventFilter } : {};
+    api.get('/business/items/dashboard/sites', { params })
+      .then(res => setSitesData(res.data))
+      .catch(() => setSitesData(null));
+  }, [eventFilter, hasSites]);
 
   if (loading) {
     return (
@@ -139,6 +150,8 @@ export default function DashboardPage({ auth }) {
           testId="stat-recovery-rate"
         />
       </div>
+
+      {hasSites && <SitesBreakdown data={sitesData} />}
 
       {/* Recent activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
