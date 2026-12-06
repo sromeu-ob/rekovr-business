@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown, List, LayoutGrid } from 'lucide-react';
+import { Plus, Package, IdCard, UserCheck, Search, X, SlidersHorizontal, Bell, PhoneCall, ChevronUp, ChevronDown, List, LayoutGrid, Layers } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import useSites from '../hooks/useSites';
@@ -390,14 +390,25 @@ export default function ItemsPage({ auth }) {
             {total} items
           </p>
         </div>
-        <button
-          data-testid="new-item-btn"
-          className="flex items-center gap-2 px-4 py-2 btn-brand text-white rounded-md text-sm font-medium transition-colors"
-          onClick={() => navigate('/items/new')}
-        >
-          <Plus size={15} />
-          {t('newItem')}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            data-testid="batch-item-btn"
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-md text-sm font-medium transition-colors"
+            onClick={() => navigate('/items/batch')}
+            title={t('batchTitle')}
+          >
+            <Layers size={15} />
+            <span className="hidden sm:inline">{t('batchButton')}</span>
+          </button>
+          <button
+            data-testid="new-item-btn"
+            className="flex items-center gap-2 px-4 py-2 btn-brand text-white rounded-md text-sm font-medium transition-colors"
+            onClick={() => navigate('/items/new')}
+          >
+            <Plus size={15} />
+            {t('newItem')}
+          </button>
+        </div>
       </div>
 
       {/* Primary bar: search + filters trigger */}

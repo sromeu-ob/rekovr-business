@@ -10,6 +10,7 @@ import HomePage from './pages/HomePage';
 import DashboardPage from './pages/DashboardPage';
 import ItemsPage from './pages/ItemsPage';
 import NewItemPage from './pages/NewItemPage';
+import BatchItemPage from './pages/BatchItemPage';
 import ItemDetailPage from './pages/ItemDetailPage';
 import MatchesPage from './pages/MatchesPage';
 import ItemMatchesPage from './pages/ItemMatchesPage';
@@ -107,6 +108,14 @@ export default function App() {
           <ProtectedRoute auth={auth}>
             <AppShell auth={auth} onLogout={handleLogout}>
               <NewItemPage auth={auth} />
+            </AppShell>
+          </ProtectedRoute>
+        } />
+
+        <Route path="/items/batch" element={
+          <ProtectedRoute auth={auth}>
+            <AppShell auth={auth} onLogout={handleLogout}>
+              <BatchItemPage auth={auth} />
             </AppShell>
           </ProtectedRoute>
         } />

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Camera, Upload, X, Sparkles, MapPin, CheckCircle, Plus, ArrowLeft, Loader2, IdCard, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Camera, Upload, X, Sparkles, MapPin, CheckCircle, Plus, ArrowLeft, Loader2, IdCard, ShieldCheck, AlertCircle, Layers } from 'lucide-react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import api, { photoUrl } from '../api';
@@ -483,6 +483,17 @@ export default function NewItemPage({ auth }) {
             {isEdit ? t('editItem') : t('registerFoundItem')}
           </h2>
           <p className="text-sm text-slate-500">{t('takePhotoAndAI')}</p>
+          {!isEdit && (
+            <button
+              type="button"
+              data-testid="batch-link"
+              onClick={() => navigate('/items/batch')}
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 hover:underline"
+            >
+              <Layers size={12} />
+              {t('batchLinkFromForm')}
+            </button>
+          )}
         </div>
       </div>
 
