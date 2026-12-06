@@ -3,6 +3,7 @@ import { QrCode, Save, RotateCcw, Loader2, CheckCircle, AlertTriangle, Truck } f
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import McpConnectionsSection from '../mcp/McpConnectionsSection'; // MCP (isolated feature — remove with src/mcp/)
+import LostFormSection from '../lostform/LostFormSection'; // lost-report form (isolated feature — remove with src/lostform/)
 import { COUNTRIES } from '../lib/countries';
 
 function Toggle({ enabled, onChange, testId }) {
@@ -250,6 +251,8 @@ export default function SettingsPage({ auth }) {
             </div>
           </div>
         </div>
+
+        <LostFormSection />
 
         <McpConnectionsSection />
 
