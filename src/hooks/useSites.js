@@ -12,6 +12,7 @@ import api from '../api';
 export default function useSites(auth) {
   const [sites, setSites] = useState(auth?.organization?.sites || []);
   const [mySiteIds, setMySiteIds] = useState(auth?.site_ids ?? null);
+  const [orgSpot, setOrgSpot] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -20,10 +21,17 @@ export default function useSites(auth) {
         if (!alive) return;
         setSites(res.data.sites || []);
         setMySiteIds(res.data.my_site_ids ?? null);
+        setOrgSpot(res.data.organization_spot || null);
       })
       .catch(() => {});
     return () => { alive = false; };
   }, []);
 
-  return { sites, mySiteIds };
+  /** {enabled, label} for an item held at `siteId` ('' = organization level). */
+  const spotFor = (siteId) => {
+    const site = siteId ? sites.find(s => s.site_id === siteId) : null;
+    return (site ? site.spot : orgSpot) || { enabled: false, label: '' };
+  };
+
+  return { sites, mySiteIds, spotFor };
 }

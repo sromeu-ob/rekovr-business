@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, MapPin, Pencil, Trash2, Loader2, CheckCircle, AlertTriangle,
-  Zap, ShieldCheck, QrCode, PenLine, Truck,
+  Zap, ShieldCheck, QrCode, PenLine, Truck, DoorOpen,
 } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
@@ -20,6 +20,7 @@ const GROUPS = [
   { key: 'pickup', icon: QrCode },
   { key: 'delivery_signature', icon: PenLine },
   { key: 'shipping', icon: Truck },
+  { key: 'spot', icon: DoorOpen },
 ];
 
 const inputCls = 'w-full h-9 px-3 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 placeholder:text-slate-400 transition-colors disabled:bg-slate-50 disabled:text-slate-500';
@@ -415,7 +416,33 @@ function GroupFields({ groupKey, values, set, disabled, t }) {
       </div>
     );
   }
+  if (groupKey === 'spot') {
+    return <SpotFields values={values} set={set} disabled={disabled} t={t} testPrefix="site" />;
+  }
   return null;
+}
+
+export function SpotFields({ values, set, disabled, t, testPrefix }) {
+  return (
+    <div className="space-y-4">
+      <Row title={t('spotEnable')} desc={t('spotEnableDesc')}>
+        <Toggle testId={`${testPrefix}-spot-toggle`} enabled={!!values.spot_enabled} disabled={disabled}
+          onChange={v => set('spot_enabled', v)} />
+      </Row>
+      <div>
+        <label className="block text-sm font-medium text-slate-900 mb-1.5">{t('spotLabel')}</label>
+        <input
+          data-testid={`${testPrefix}-spot-label`}
+          className={inputCls}
+          disabled={disabled}
+          maxLength={40}
+          value={values.spot_label || ''}
+          onChange={e => set('spot_label', e.target.value)}
+          placeholder={t('spotLabelPlaceholder')}
+        />
+      </div>
+    </div>
+  );
 }
 
 function RenameModal({ open, site, onClose, onSaved, t }) {

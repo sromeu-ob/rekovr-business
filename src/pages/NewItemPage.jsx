@@ -50,12 +50,16 @@ export default function NewItemPage({ auth }) {
   const [activeEvents, setActiveEvents] = useState([]);
 
   // Site (centre) holding the item. A member limited to sites only sees theirs.
-  const { sites, mySiteIds } = useSites(auth);
+  const { sites, mySiteIds, spotFor } = useSites(auth);
   const selectableSites = useMemo(
     () => (mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id))),
     [sites, mySiteIds],
   );
   const [siteId, setSiteId] = useState('');
+  // Where in the site it was found ("312", "Pista 4"), when the site uses spots.
+  const [spot, setSpot] = useState('');
+  const [itemSiteId, setItemSiteId] = useState('');
+  const spotConfig = spotFor(isEdit ? itemSiteId : siteId);
 
   const [savedAddress, setSavedAddress] = useState('');
   const [savedLat, setSavedLat] = useState(null);
@@ -94,6 +98,8 @@ export default function NewItemPage({ auth }) {
         setAddress(item.address || '');
         if (item.date_time) setDateTime(item.date_time.slice(0, 16));
         if (item.event_id) setEventId(item.event_id);
+        setItemSiteId(item.site_id || '');
+        setSpot(item.spot || '');
         if (item.location?.coordinates) {
           const [iLng, iLat] = item.location.coordinates;
           setLat(iLat);
@@ -367,6 +373,7 @@ export default function NewItemPage({ auth }) {
         ...(publicDescription && { public_description: publicDescription }),
       ...(eventId && { event_id: eventId }),
       ...(!isEdit && siteId && { site_id: siteId }),
+      ...(spotConfig.enabled && { spot: spot.trim() }),
       ...(identifiedOwner && identifiedOwner.owner_name?.trim() && identifiedOwner.doc_number?.trim() && {
         identified_owner: {
           doc_type: identifiedOwner.doc_type || 'other',
@@ -411,6 +418,7 @@ export default function NewItemPage({ auth }) {
     setLng(savedLng);
     setIdentifiedOwner(null);
     setDocError(null);
+    setSpot('');
     if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
     mapInitializedRef.current = false;
     setSuccess(null);
@@ -675,6 +683,24 @@ export default function NewItemPage({ auth }) {
                     <option key={st.site_id} value={st.site_id}>{st.name}</option>
                   ))}
                 </select>
+              </div>
+            )}
+
+            {/* Spot (room, court, locker) — only where the site uses spots */}
+            {spotConfig.enabled && (
+              <div>
+                <label className="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">
+                  {spotConfig.label}
+                </label>
+                <input
+                  data-testid="item-spot-input"
+                  value={spot}
+                  maxLength={40}
+                  onChange={(e) => setSpot(e.target.value)}
+                  placeholder={t('spotValuePlaceholder')}
+                  className="w-full h-10 px-3 bg-white border border-slate-300 rounded-md text-sm text-slate-800 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+                />
+                <p className="mt-1 text-xs text-slate-400">{t('spotValueHint')}</p>
               </div>
             )}
 

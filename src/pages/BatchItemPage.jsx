@@ -235,13 +235,17 @@ export default function BatchItemPage({ auth }) {
   const [openGroupId, setOpenGroupId] = useState(null);
 
   // Common data for every object of the batch
-  const { sites, mySiteIds } = useSites(auth);
+  const { sites, mySiteIds, spotFor } = useSites(auth);
   const selectableSites = useMemo(
     () => (mySiteIds === null ? sites : sites.filter(s => mySiteIds.includes(s.site_id))),
     [sites, mySiteIds],
   );
   const orgDefaultLocation = auth?.organization?.default_location;
   const [siteId, setSiteId] = useState('');
+  // A round of housekeeping crosses many rooms, so each object gets its own spot.
+  const spotConfig = spotFor(siteId);
+  const setGroupSpot = (groupId, value) =>
+    setGroups(prev => prev.map(g => (g.id === groupId ? { ...g, spot: value } : g)));
   const [location, setLocation] = useState(
     orgDefaultLocation
       ? { latitude: orgDefaultLocation.latitude, longitude: orgDefaultLocation.longitude, address: orgDefaultLocation.address || '' }
@@ -448,7 +452,10 @@ export default function BatchItemPage({ auth }) {
     setSubmitError(null);
     try {
       const res = await api.post('/business/items/batch', {
-        groups: groups.map(g => ({ photos: g.photos.map(p => p.url) })),
+        groups: groups.map(g => ({
+          photos: g.photos.map(p => p.url),
+          ...(spotConfig.enabled && g.spot?.trim() && { spot: g.spot.trim() }),
+        })),
         latitude: location.latitude,
         longitude: location.longitude,
         address: location.address || null,
@@ -631,18 +638,30 @@ export default function BatchItemPage({ auth }) {
 
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-3 pt-1.5 pr-1.5">
                 {groups.map((g, i) => (
-                  <GroupTile
-                    key={g.id}
-                    group={g}
-                    index={i}
-                    t={t}
-                    selectMode={selectMode}
-                    selected={selected.includes(g.id)}
-                    isDropTarget={drag?.overId === g.id}
-                    isDragging={drag?.groupId === g.id}
-                    onPointerDown={onTilePointerDown}
-                    onRemove={removeGroup}
-                  />
+                  <div key={g.id}>
+                    <GroupTile
+                      group={g}
+                      index={i}
+                      t={t}
+                      selectMode={selectMode}
+                      selected={selected.includes(g.id)}
+                      isDropTarget={drag?.overId === g.id}
+                      isDragging={drag?.groupId === g.id}
+                      onPointerDown={onTilePointerDown}
+                      onRemove={removeGroup}
+                    />
+                    {spotConfig.enabled && (
+                      <input
+                        data-testid={`batch-group-spot-${i}`}
+                        value={g.spot || ''}
+                        maxLength={40}
+                        onChange={(e) => setGroupSpot(g.id, e.target.value)}
+                        placeholder={spotConfig.label}
+                        aria-label={`${spotConfig.label} ${i + 1}`}
+                        className="mt-1.5 w-full h-7 px-2 text-xs border border-slate-200 rounded focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 placeholder:text-slate-400"
+                      />
+                    )}
+                  </div>
                 ))}
               </div>
 

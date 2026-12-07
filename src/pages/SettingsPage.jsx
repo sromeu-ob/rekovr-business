@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { QrCode, Save, RotateCcw, Loader2, CheckCircle, AlertTriangle, Truck } from 'lucide-react';
+import { QrCode, Save, RotateCcw, Loader2, CheckCircle, AlertTriangle, Truck, DoorOpen } from 'lucide-react';
 import api from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import McpConnectionsSection from '../mcp/McpConnectionsSection'; // MCP (isolated feature — remove with src/mcp/)
@@ -117,6 +117,8 @@ export default function SettingsPage({ auth }) {
     orgConfig.auto_accept_verification_threshold !== orgOriginal.auto_accept_verification_threshold ||
     orgConfig.shipping_enabled !== orgOriginal.shipping_enabled ||
     orgConfig.shipping_fee !== orgOriginal.shipping_fee ||
+    orgConfig.spot_enabled !== orgOriginal.spot_enabled ||
+    (orgConfig.spot_label || '') !== (orgOriginal.spot_label || '') ||
     originChanged
   );
 
@@ -176,6 +178,10 @@ export default function SettingsPage({ auth }) {
     // default" from "unchanged". NaN from an in-progress edit is coerced to null.
     if (orgConfig.shipping_fee !== orgOriginal.shipping_fee)
       updates.shipping_fee = Number.isNaN(orgConfig.shipping_fee) ? null : orgConfig.shipping_fee;
+    if ((orgConfig.spot_label || '') !== (orgOriginal.spot_label || ''))
+      updates.spot_label = orgConfig.spot_label || '';
+    if (orgConfig.spot_enabled !== orgOriginal.spot_enabled)
+      updates.spot_enabled = orgConfig.spot_enabled;
     if (!Object.keys(updates).length) return;
     setOrgSaving(true);
     setOrgError(null);
@@ -502,6 +508,54 @@ export default function SettingsPage({ auth }) {
             </div>
           )}
 
+          <SectionActions
+            saving={orgSaving}
+            saved={orgSaved}
+            hasChanges={hasOrgChanges}
+            onSave={handleOrgSave}
+            onReset={handleOrgReset}
+            error={orgError}
+            t={t}
+          />
+        </div>
+
+        {/* Spots — where in the site an item was found (room, court, locker) */}
+        <div data-testid="settings-spot" className="bg-white rounded-lg border border-slate-200 overflow-hidden">
+          <div className="px-6 py-5 border-b border-slate-100 flex items-center gap-3">
+            <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center flex-shrink-0">
+              <DoorOpen className="w-4 h-4 text-slate-500" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">{t('siteGroup_spot')}</h2>
+              <p className="text-sm text-slate-500 mt-0.5">{t('siteGroupDesc_spot')}</p>
+            </div>
+          </div>
+          {orgConfig && (
+            <div className="px-6 py-5 space-y-5">
+              <div className="flex items-center justify-between gap-6">
+                <div>
+                  <p className="text-sm font-medium text-slate-900">{t('spotEnable')}</p>
+                  <p className="text-sm text-slate-500 mt-0.5 leading-relaxed">{t('spotEnableDesc')}</p>
+                </div>
+                <Toggle
+                  testId="settings-spot-toggle"
+                  enabled={!!orgConfig.spot_enabled}
+                  onChange={(v) => setOrgConfig(c => ({ ...c, spot_enabled: v }))}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-900 mb-1.5">{t('spotLabel')}</label>
+                <input
+                  data-testid="settings-spot-label"
+                  maxLength={40}
+                  value={orgConfig.spot_label || ''}
+                  onChange={(e) => setOrgConfig(c => ({ ...c, spot_label: e.target.value }))}
+                  placeholder={t('spotLabelPlaceholder')}
+                  className="w-full h-9 px-3 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 placeholder:text-slate-400 transition-colors"
+                />
+              </div>
+            </div>
+          )}
           <SectionActions
             saving={orgSaving}
             saved={orgSaved}

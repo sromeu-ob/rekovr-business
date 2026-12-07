@@ -9,6 +9,7 @@ import { useI18n } from '../contexts/I18nContext';
 import { ScoreRing } from '../components/ui';
 import { timeAgo } from '../lib/timeAgo';
 import { matchStatusLabel, coverageSubtext, matchStatusHint } from '../lib/matchStatus';
+import GuestNoticeCard from '../components/GuestNoticeCard';
 
 const READY_PAGE_SIZE = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -235,18 +236,22 @@ export default function HomePage({ auth }) {
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [notices, setNotices] = useState(null);
+  const isAdmin = auth?.org_role === 'admin';
 
   useEffect(() => {
     Promise.all([
       api.get('/business/items/inbox', { params: { ready_limit: READY_PAGE_SIZE } }).catch(() => null),
       api.get('/business/items/activity', { params: { limit: 10 } }).catch(() => null),
+      isAdmin ? api.get('/business/guest-notices').catch(() => null) : Promise.resolve(null),
     ])
-      .then(([inboxRes, actRes]) => {
+      .then(([inboxRes, actRes, noticeRes]) => {
         setData(inboxRes?.data || null);
         setActivity(actRes?.data?.events || []);
+        setNotices(noticeRes?.data || null);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [isAdmin]);
 
   const loadMoreReady = async () => {
     if (!data) return;
@@ -285,7 +290,8 @@ export default function HomePage({ auth }) {
   const wv = data?.waiting_verification || { total: 0, matches: [] };
   const wp = data?.waiting_payment || { total: 0, matches: [] };
 
-  const actionable = td.total + rd.total + ts.total + pc.total;
+  const gn = notices?.groups?.length || 0;
+  const actionable = td.total + rd.total + ts.total + pc.total + gn;
   const waits = wv.total + wp.total;
   const allClear = actionable === 0;
 
@@ -318,6 +324,12 @@ export default function HomePage({ auth }) {
 
         {/* MAIN — actionable queues by priority */}
         <div className="space-y-4">
+          {isAdmin && (
+            <GuestNoticeCard
+              data={notices}
+              onChange={(groups) => setNotices(prev => ({ ...prev, groups }))}
+            />
+          )}
           {allClear ? (
             <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-lg px-5 py-4">
               <CheckCircle2 size={18} className="text-emerald-600 flex-shrink-0" />
