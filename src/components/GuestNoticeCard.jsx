@@ -21,9 +21,18 @@ function timeOf(iso, language) {
   return d.toLocaleString(language, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
-function NoticeGroup({ group, onDone }) {
+// The languages the invitation email is written in.
+const EMAIL_LANGUAGES = [
+  { code: 'ca', label: 'CA' },
+  { code: 'es', label: 'ES' },
+  { code: 'en', label: 'EN' },
+];
+
+function NoticeGroup({ group, onDone, defaultLanguage }) {
   const { t, language } = useI18n();
   const [email, setEmail] = useState('');
+  // A hotel guest often reads a different language from the organization's.
+  const [emailLanguage, setEmailLanguage] = useState(defaultLanguage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsAck, setNeedsAck] = useState(false);
@@ -48,7 +57,7 @@ function NoticeGroup({ group, onDone }) {
     setError('');
     try {
       await api.post('/business/guest-notices/notify', {
-        item_ids: ids, email: email.trim(), acknowledge_unverifiable: ack,
+        item_ids: ids, email: email.trim(), acknowledge_unverifiable: ack, language: emailLanguage,
       });
       onDone(group, t('gnSent').replace('{email}', email.trim()));
     } catch (err) {
@@ -96,7 +105,7 @@ function NoticeGroup({ group, onDone }) {
       </div>
 
       <form
-        className="flex flex-col sm:flex-row gap-2 mt-3"
+        className="flex flex-wrap items-center gap-2 mt-3"
         onSubmit={(e) => { e.preventDefault(); if (emailOk && !busy) notify(false); }}
       >
         <input
@@ -105,8 +114,18 @@ function NoticeGroup({ group, onDone }) {
           value={email}
           onChange={(e) => { setEmail(e.target.value); setNeedsAck(false); setError(''); }}
           placeholder={t('gnEmailPlaceholder')}
-          className="flex-1 min-w-0 h-9 px-3 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+          className="flex-1 min-w-[220px] h-9 px-3 text-sm border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
         />
+        <select
+          data-testid="guest-notice-language"
+          value={emailLanguage}
+          onChange={(e) => setEmailLanguage(e.target.value)}
+          aria-label={t('gnEmailLanguage')}
+          title={t('gnEmailLanguage')}
+          className="h-9 px-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+        >
+          {EMAIL_LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+        </select>
         <button
           data-testid="guest-notice-send"
           type="submit"
@@ -169,8 +188,10 @@ function NoticeGroup({ group, onDone }) {
   );
 }
 
-export default function GuestNoticeCard({ data, onChange }) {
-  const { t } = useI18n();
+export default function GuestNoticeCard({ data, onChange, orgLanguage }) {
+  const { t, language } = useI18n();
+  const known = (l) => EMAIL_LANGUAGES.some(x => x.code === l);
+  const defaultLanguage = known(orgLanguage) ? orgLanguage : known(language) ? language : 'en';
   const [flash, setFlash] = useState('');
   const groups = data?.groups || [];
 
@@ -199,7 +220,9 @@ export default function GuestNoticeCard({ data, onChange }) {
         </p>
       )}
       <div className="divide-y divide-slate-50">
-        {groups.map(g => <NoticeGroup key={groupKey(g)} group={g} onDone={done} />)}
+        {groups.map(g => (
+          <NoticeGroup key={groupKey(g)} group={g} onDone={done} defaultLanguage={defaultLanguage} />
+        ))}
       </div>
     </section>
   );

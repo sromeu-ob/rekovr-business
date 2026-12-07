@@ -327,6 +327,7 @@ export default function HomePage({ auth }) {
           {isAdmin && (
             <GuestNoticeCard
               data={notices}
+              orgLanguage={auth?.organization?.language}
               onChange={(groups) => setNotices(prev => ({ ...prev, groups }))}
             />
           )}
