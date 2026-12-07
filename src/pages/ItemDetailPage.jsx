@@ -15,6 +15,7 @@ import DeliveryRecordCard from '../components/DeliveryRecordCard';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import ClaimInviteModal from '../components/ClaimInviteModal';
+import GuestNoticePanel from '../components/GuestNoticePanel';
 import { ScoreRing, Button, Modal, Select, Textarea, Label } from '../components/ui';
 import useSites from '../hooks/useSites';
 import { timeAgo } from '../lib/timeAgo';
@@ -328,6 +329,10 @@ function timelineLabel(ev, t) {
       return byActor(t('tlOwnerContacted'));
     case 'claimant_invited':
       return byActor(t(ev.resent ? 'tlClaimantReinvited' : 'tlClaimantInvited'));
+    case 'guest_notice_dismissed':
+      return byActor(t('tlGuestNoticeDismissed'));
+    case 'guest_notice_restored':
+      return byActor(t('tlGuestNoticeRestored'));
     case 'moved': {
       const orgLevel = t('itemSiteOrgLevel');
       const label = t('tlMoved')
@@ -419,7 +424,7 @@ export default function ItemDetailPage({ auth }) {
   const { itemId } = useParams();
   const navigate = useNavigate();
   const { t } = useI18n();
-  const { sites, mySiteIds } = useSites(auth);
+  const { sites, mySiteIds, spotFor } = useSites(auth);
   const [showMove, setShowMove] = useState(false);
 
   const [item, setItem] = useState(null);
@@ -756,6 +761,23 @@ export default function ItemDetailPage({ auth }) {
 
         {/* RIGHT — operations panel */}
         <div className="space-y-4 lg:sticky lg:top-8">
+
+          {/* Spot and guest notice */}
+          <GuestNoticePanel
+            item={item}
+            spotLabel={spotFor(item.site_id || '').label}
+            isAdmin={auth?.org_role === 'admin'}
+            onRestored={() => {
+              setItem(prev => {
+                const next = { ...prev };
+                delete next.guest_notice;
+                return next;
+              });
+              api.get(`/business/items/${itemId}/timeline`)
+                .then(r => setTimeline(r.data?.events || []))
+                .catch(() => {});
+            }}
+          />
 
           {/* Identified owner */}
           {item.identified_owner && (
