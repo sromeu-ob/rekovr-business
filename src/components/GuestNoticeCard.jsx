@@ -27,6 +27,8 @@ function NoticeGroup({ group, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [needsAck, setNeedsAck] = useState(false);
+  // Dismissing takes the items off this list for good, so it asks first.
+  const [confirmDismiss, setConfirmDismiss] = useState(false);
 
   const ids = group.items.map(i => i.item_id);
   const place = [group.site_name, `${group.spot_label || ''} ${group.spot}`.trim()].filter(Boolean).join(' · ');
@@ -116,13 +118,35 @@ function NoticeGroup({ group, onDone }) {
         <button
           data-testid="guest-notice-dismiss"
           type="button"
-          onClick={dismiss}
-          disabled={busy}
+          onClick={() => setConfirmDismiss(true)}
+          disabled={busy || confirmDismiss}
           className="h-9 px-3 text-[12.5px] font-medium text-slate-500 hover:text-slate-800 disabled:opacity-40"
         >
           {t('gnDismiss')}
         </button>
       </form>
+
+      {confirmDismiss && (
+        <div data-testid="guest-notice-dismiss-confirm" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
+          <p className="text-[12px] text-slate-700 flex-1 min-w-[200px]">{t('gnDismissConfirm')}</p>
+          <button
+            type="button"
+            data-testid="guest-notice-dismiss-yes"
+            onClick={() => { setConfirmDismiss(false); dismiss(); }}
+            disabled={busy}
+            className="h-7 px-3 text-[12px] font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded disabled:opacity-40"
+          >
+            {t('gnDismissYes')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmDismiss(false)}
+            className="h-7 px-2 text-[12px] font-medium text-slate-500 hover:text-slate-800"
+          >
+            {t('cancel')}
+          </button>
+        </div>
+      )}
 
       {needsAck && (
         <div className="mt-2 flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
