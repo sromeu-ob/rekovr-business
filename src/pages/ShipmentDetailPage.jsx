@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ChevronLeft, Package, Printer, ExternalLink, AlertTriangle, MapPin,
+  ChevronLeft, Package, Printer, ExternalLink, AlertTriangle, MapPin, Undo2, RotateCw,
 } from 'lucide-react';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
@@ -17,6 +17,10 @@ const CHIP_TONE = {
 };
 
 const INCIDENT_STATES = new Set(['exception', 'returned']);
+
+// Where the delivery can still be called off (and refunded): the item is at
+// the desk, or it has come back. Mirrors _CANCELLABLE_WITH_REFUND.
+const CANCELLABLE_STATES = new Set(['awaiting_packing', 'packed', 'awaiting_pickup', 'returned']);
 
 function fmtMoney(amount, currency = 'eur') {
   if (amount == null) return '—';
@@ -41,6 +45,10 @@ export default function ShipmentDetailPage() {
   const [shipment, setShipment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  // Cancelling refunds the owner and voids the label, so it asks first.
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +64,22 @@ export default function ShipmentDetailPage() {
     })();
     return () => { cancelled = true; };
   }, [shipmentId]);
+
+  const runAction = async (path, body) => {
+    setBusy(true);
+    setActionError('');
+    try {
+      await api.post(`/business/shipments/${shipmentId}/${path}`, body);
+      // Reload the detail: the action endpoints don't return the timeline.
+      const res = await api.get(`/business/shipments/${shipmentId}`);
+      setShipment(res.data);
+      setConfirmCancel(false);
+    } catch (err) {
+      setActionError(err.response?.data?.detail || t('shipActionFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const fmtEventTime = (iso) => {
     if (!iso) return '';
@@ -217,6 +241,58 @@ export default function ShipmentDetailPage() {
             >
               <Printer size={14} /> {t('shipReprintLabel')}
             </button>
+          )}
+
+          {shipment.status === 'returned' && (
+            <div>
+              <button
+                data-testid="shipment-reship"
+                onClick={() => runAction('reship')}
+                disabled={busy}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40 transition-colors"
+              >
+                <RotateCw size={14} /> {t('shipReship')}
+              </button>
+              <p className="text-[11.5px] text-slate-400 mt-1.5 leading-snug">{t('shipReshipHint')}</p>
+            </div>
+          )}
+
+          {CANCELLABLE_STATES.has(shipment.status) && (
+            confirmCancel ? (
+              <div data-testid="shipment-cancel-confirm" className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5">
+                <p className="text-[12px] text-red-800 leading-snug">{t('shipCancelConfirm')}</p>
+                <div className="flex items-center gap-3 mt-2">
+                  <button
+                    data-testid="shipment-cancel-yes"
+                    onClick={() => runAction('cancel', {})}
+                    disabled={busy}
+                    className="h-7 px-3 text-[12px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded disabled:opacity-40"
+                  >
+                    {t('shipCancelYes')}
+                  </button>
+                  <button
+                    onClick={() => setConfirmCancel(false)}
+                    disabled={busy}
+                    className="h-7 px-2 text-[12px] font-medium text-slate-500 hover:text-slate-800"
+                  >
+                    {t('cancel')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                data-testid="shipment-cancel"
+                onClick={() => setConfirmCancel(true)}
+                disabled={busy}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-40 transition-colors"
+              >
+                <Undo2 size={14} /> {t('shipCancelRefund')}
+              </button>
+            )
+          )}
+
+          {actionError && (
+            <p className="text-[12px] text-red-600 leading-snug">{actionError}</p>
           )}
         </div>
       </div>
