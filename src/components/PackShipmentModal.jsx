@@ -5,6 +5,7 @@ import {
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
 import { Modal, Button } from './ui';
+import ParcelSizePicker, { DEFAULT_PARCEL_SIZE } from './ParcelSizePicker';
 
 function fmtMoney(amount, currency = 'eur') {
   if (amount == null) return '';
@@ -30,6 +31,7 @@ function addressLine(dest) {
 export default function PackShipmentModal({ shipment, open, onClose, onPacked }) {
   const { t } = useI18n();
   const [bagCode, setBagCode] = useState('');
+  const [parcelSize, setParcelSize] = useState(DEFAULT_PARCEL_SIZE);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
@@ -39,6 +41,7 @@ export default function PackShipmentModal({ shipment, open, onClose, onPacked })
   useEffect(() => {
     if (!open) return;
     setBagCode(shipment?.bag_code || '');
+    setParcelSize(shipment?.parcel_size || DEFAULT_PARCEL_SIZE);
     setError(null);
     setResult(shipment?.tracking_number ? shipment : null);
     setBusy(false);
@@ -49,6 +52,10 @@ export default function PackShipmentModal({ shipment, open, onClose, onPacked })
   const item = shipment.item || {};
   const dest = shipment.destination || {};
   const cur = shipment.currency || 'eur';
+  // The size the claimant paid for; older shipments were priced on weight
+  // alone, which is what a small parcel is.
+  const paidSize = shipment.parcel_size || DEFAULT_PARCEL_SIZE;
+  const sizeName = { small: t('parcelSizeSmall'), medium: t('parcelSizeMedium'), large: t('parcelSizeLarge') };
 
   const handlePack = async (e) => {
     e?.preventDefault?.();
@@ -58,12 +65,19 @@ export default function PackShipmentModal({ shipment, open, onClose, onPacked })
       const body = {};
       const trimmed = bagCode.trim();
       if (trimmed) body.bag_code = trimmed;
+      // Only a change is sent: the server re-prices it and books it if the
+      // difference is small enough for Rekovr to cover.
+      if (parcelSize !== paidSize) body.parcel_size = parcelSize;
       const res = await api.post(`/business/shipments/${shipment.shipment_id}/pack`, body);
       setResult(res.data);
       onPacked?.(res.data);
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError((typeof detail === 'string' && detail) || t('packFailed'));
+      if (detail?.code === 'size_costs_more') {
+        setError(t('packSizeTooCostly').replace('{extra}', fmtMoney(detail.extra, cur)));
+      } else {
+        setError((typeof detail === 'string' && detail) || t('packFailed'));
+      }
     } finally {
       setBusy(false);
     }
@@ -161,6 +175,17 @@ export default function PackShipmentModal({ shipment, open, onClose, onPacked })
               </div>
             </div>
           )}
+
+          {/* Size it's packed in */}
+          <div className="pt-1">
+            <label className="block mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+              {t('packSize')}
+            </label>
+            <ParcelSizePicker value={parcelSize} onChange={setParcelSize} testId="pack-parcel-size" />
+            <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
+              {t('packSizeHint').replace('{size}', sizeName[paidSize].toLowerCase())}
+            </p>
+          </div>
 
           {/* Bag code */}
           <div className="pt-1">

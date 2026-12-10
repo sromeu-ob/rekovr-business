@@ -8,6 +8,7 @@ import { useI18n } from '../contexts/I18nContext';
 import LocationSearchInput from '../components/LocationSearchInput';
 import { useReverseGeocode } from '../hooks/useReverseGeocode';
 import useSites from '../hooks/useSites';
+import ParcelSizePicker, { DEFAULT_PARCEL_SIZE } from '../components/ParcelSizePicker';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -58,6 +59,8 @@ export default function NewItemPage({ auth }) {
   const [siteId, setSiteId] = useState('');
   // Where in the site it was found ("312", "Pista 4"), when the site uses spots.
   const [spot, setSpot] = useState('');
+  // The bag or box it ships in, should the owner ask for home delivery.
+  const [parcelSize, setParcelSize] = useState(DEFAULT_PARCEL_SIZE);
   const [itemSiteId, setItemSiteId] = useState('');
   const spotConfig = spotFor(isEdit ? itemSiteId : siteId);
 
@@ -100,6 +103,7 @@ export default function NewItemPage({ auth }) {
         if (item.event_id) setEventId(item.event_id);
         setItemSiteId(item.site_id || '');
         setSpot(item.spot || '');
+        setParcelSize(item.parcel_size || DEFAULT_PARCEL_SIZE);
         if (item.location?.coordinates) {
           const [iLng, iLat] = item.location.coordinates;
           setLat(iLat);
@@ -374,6 +378,7 @@ export default function NewItemPage({ auth }) {
       ...(eventId && { event_id: eventId }),
       ...(!isEdit && siteId && { site_id: siteId }),
       ...(spotConfig.enabled && { spot: spot.trim() }),
+      parcel_size: parcelSize,
       ...(identifiedOwner && identifiedOwner.owner_name?.trim() && identifiedOwner.doc_number?.trim() && {
         identified_owner: {
           doc_type: identifiedOwner.doc_type || 'other',
@@ -703,6 +708,15 @@ export default function NewItemPage({ auth }) {
                 <p className="mt-1 text-xs text-slate-400">{t('spotValueHint')}</p>
               </div>
             )}
+
+            {/* Parcel size — what home delivery is quoted for */}
+            <div>
+              <label className="block text-xs font-medium text-slate-500 uppercase tracking-wide mb-1.5">
+                {t('parcelSize')}
+              </label>
+              <ParcelSizePicker value={parcelSize} onChange={setParcelSize} testId="item-parcel-size" />
+              <p className="mt-1 text-xs text-slate-400">{t('parcelSizeHint')}</p>
+            </div>
 
             {/* Event selector */}
             {activeEvents.length > 0 && (
