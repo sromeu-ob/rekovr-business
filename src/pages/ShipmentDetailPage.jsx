@@ -46,7 +46,9 @@ export default function ShipmentDetailPage() {
   // (where a delivered or cancelled shipment isn't even listed).
   const location = useLocation();
   const fromItem = location.state?.fromItem;
-  const goBack = () => (fromItem ? navigate(-1) : navigate('/shipments'));
+  // From the list, back is the list as it was left (tab, search, filters).
+  const fromList = location.state?.fromList;
+  const goBack = () => (fromItem || fromList ? navigate(-1) : navigate('/shipments'));
   const backLabel = fromItem ? t('shipDetailBackToItem') : t('shipDetailBack');
   const [shipment, setShipment] = useState(null);
   const [loading, setLoading] = useState(true);

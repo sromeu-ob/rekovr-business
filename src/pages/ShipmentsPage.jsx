@@ -1,12 +1,12 @@
-import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Truck, Package, PackageCheck, AlertTriangle, Printer, MapPin,
-  CheckCircle2, Loader2, ChevronRight,
+  CheckCircle2, Loader2, ChevronRight, Search, X, History,
 } from 'lucide-react';
 import api, { photoUrl } from '../api';
 import { useI18n } from '../contexts/I18nContext';
-import { Button, EmptyState, Modal } from '../components/ui';
+import { Button, EmptyState, Modal, Tabs } from '../components/ui';
 import { timeAgo } from '../lib/timeAgo';
 import {
   shipmentStatusLabel, shipmentStatusTone, bucketOf,
@@ -100,10 +100,214 @@ function SectionCard({ id, icon: Icon, title, count, tone = 'slate', danger, hea
   );
 }
 
+const HISTORY_PAGE = 30;
+const HISTORY_STATUSES = ['delivered', 'returned', 'cancelled'];
+
+// When a finished shipment ended: arrived, called off, or (returned) last seen.
+function endedAt(s) {
+  return s.delivered_at || s.cancelled_at || s.packed_at || s.created_at;
+}
+
+// Finished shipments — the queue only holds what still needs work, so this is
+// where a delivered, returned or cancelled one is found again. A page at a
+// time, newest first; search and status live in the URL so coming back from
+// a shipment lands on the same list.
+function ShipmentHistory({ query, status, setFilters, onOpen }) {
+  const { t, language } = useI18n();
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [searchInput, setSearchInput] = useState(query);
+  const latest = useRef(0);
+
+  const fetchPage = useCallback(async (offset) => {
+    const params = { limit: HISTORY_PAGE, offset };
+    if (query) params.q = query;
+    if (status) params.status = status;
+    const res = await api.get('/business/shipments/history', { params });
+    return res.data;
+  }, [query, status]);
+
+  useEffect(() => {
+    const run = ++latest.current;
+    setLoading(true);
+    fetchPage(0)
+      .then(data => {
+        if (run !== latest.current) return;
+        setRows(data.shipments || []);
+        setTotal(data.total || 0);
+      })
+      .catch(() => { if (run === latest.current) { setRows([]); setTotal(0); } })
+      .finally(() => { if (run === latest.current) setLoading(false); });
+  }, [fetchPage]);
+
+  // Typing settles for a moment before it becomes the search.
+  useEffect(() => {
+    const term = searchInput.trim();
+    if (term === query) return undefined;
+    const timer = setTimeout(() => setFilters({ q: term }), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, query, setFilters]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const data = await fetchPage(rows.length);
+      setRows(prev => [...prev, ...(data.shipments || [])]);
+      setTotal(data.total || 0);
+    } catch {
+      // The button stays: trying again is the way out.
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const fmtDate = (iso) => {
+    try {
+      return new Date(iso).toLocaleDateString(language, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch {
+      return '';
+    }
+  };
+
+  const chips = [{ key: '', label: t('shipHistoryAll') },
+    ...HISTORY_STATUSES.map(s => ({ key: s, label: shipmentStatusLabel(s, t) }))];
+  const filtered = Boolean(query || status);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1 min-w-[12rem] max-w-md">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <input
+            data-testid="ship-history-search"
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t('shipHistorySearch')}
+            className="h-9 pl-8 pr-8 w-full bg-white border border-slate-300 rounded-md text-sm text-slate-700 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-colors"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+              aria-label={t('shipHistoryClear')}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('shipHistoryStatus')}>
+          {chips.map(c => {
+            const active = status === c.key;
+            return (
+              <button
+                key={c.key || 'all'}
+                type="button"
+                aria-pressed={active}
+                data-testid={`ship-history-status-${c.key || 'all'}`}
+                onClick={() => setFilters({ status: c.key })}
+                className={`h-8 px-3 rounded-full text-xs font-semibold border transition-colors ${
+                  active
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                {c.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center justify-center py-16">
+          <div className="w-5 h-5 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="bg-white rounded-lg border border-slate-200">
+          <EmptyState
+            icon={History}
+            title={filtered ? t('shipHistoryNoResults') : t('shipHistoryEmpty')}
+            description={filtered ? undefined : t('shipHistoryEmptyDesc')}
+          />
+        </div>
+      ) : (
+        <>
+          <p className="text-xs text-slate-400 mb-2" data-testid="ship-history-total">
+            {t('shipHistoryCount').replace('{n}', total)}
+          </p>
+          <section className="bg-white rounded-lg border border-slate-200 divide-y divide-slate-50">
+            {rows.map(s => (
+              <button
+                key={s.shipment_id}
+                type="button"
+                onClick={() => onOpen(s.shipment_id)}
+                data-testid={`ship-history-row-${s.shipment_id}`}
+                className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50 transition-colors"
+              >
+                <Thumb photo={s.item?.photo} />
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13.5px] font-semibold text-slate-900 truncate">{s.item?.title || '—'}</p>
+                  <p className="text-[11.5px] text-slate-400 truncate mt-px">
+                    {[s.destination?.name, s.destination?.city].filter(Boolean).join(' · ')}
+                    {s.tracking_number && <span className="font-mono"> · {s.tracking_number}</span>}
+                  </p>
+                </div>
+                <span className="hidden sm:inline text-[11.5px] text-slate-400 whitespace-nowrap tabular-nums">
+                  {fmtDate(endedAt(s))}
+                </span>
+                <span className={`text-[10.5px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${CHIP_TONE[shipmentStatusTone(s.status)]}`}>
+                  {shipmentStatusLabel(s.status, t)}
+                </span>
+                <ChevronRight size={15} className="text-slate-200 flex-shrink-0" />
+              </button>
+            ))}
+          </section>
+          {rows.length < total && (
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              data-testid="ship-history-more"
+              className="w-full mt-4 py-2.5 text-sm font-medium text-slate-500 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors disabled:opacity-50"
+            >
+              {loadingMore ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+                </span>
+              ) : (
+                `${t('loadMore')} · ${total - rows.length} ${t('remaining')}`
+              )}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function ShipmentsPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const goDetail = (id) => navigate(`/shipments/${id}`);
+  // Back from a shipment returns here, tab and filters included.
+  const goDetail = (id) => navigate(`/shipments/${id}`, { state: { fromList: true } });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'history' ? 'history' : 'active';
+  const historyQuery = searchParams.get('q') || '';
+  const historyStatus = HISTORY_STATUSES.includes(searchParams.get('status')) ? searchParams.get('status') : '';
+  const setTab = (next) => setSearchParams(next === 'history' ? { tab: 'history' } : {}, { replace: true });
+  const setHistoryFilters = useCallback((change) => {
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'history');
+      for (const [k, v] of Object.entries(change)) {
+        if (v) next.set(k, v); else next.delete(k);
+      }
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [shipments, setShipments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [packTarget, setPackTarget] = useState(null);
@@ -147,14 +351,6 @@ export default function ShipmentsPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <div className="w-5 h-5 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
-      </div>
-    );
-  }
-
   const isEmpty = shipments.length === 0;
 
   return (
@@ -165,7 +361,7 @@ export default function ShipmentsPage() {
           <h1 className="text-2xl font-semibold text-slate-900">{t('shipmentsTitle')}</h1>
           <p className="text-sm text-slate-500 mt-1">{t('shipmentsSubtitle')}</p>
         </div>
-        {packedIds.length > 0 && (
+        {tab === 'active' && packedIds.length > 0 && (
           <Button
             variant="accent"
             leftIcon={Truck}
@@ -178,7 +374,29 @@ export default function ShipmentsPage() {
         )}
       </div>
 
-      {isEmpty ? (
+      <Tabs
+        className="mb-5"
+        value={tab}
+        onChange={setTab}
+        data-testid="shipments-tabs"
+        tabs={[
+          { key: 'active', label: t('shipTabActive'), icon: Truck, count: loading ? null : shipments.length },
+          { key: 'history', label: t('shipTabHistory'), icon: History },
+        ]}
+      />
+
+      {tab === 'history' ? (
+        <ShipmentHistory
+          query={historyQuery}
+          status={historyStatus}
+          setFilters={setHistoryFilters}
+          onOpen={goDetail}
+        />
+      ) : loading ? (
+        <div className="flex items-center justify-center py-20">
+          <div className="w-5 h-5 border-2 border-slate-200 border-t-slate-900 rounded-full animate-spin" />
+        </div>
+      ) : isEmpty ? (
         <div className="bg-white rounded-lg border border-slate-200">
           <EmptyState icon={Truck} title={t('shipEmptyTitle')} description={t('shipEmptyDesc')} />
         </div>
