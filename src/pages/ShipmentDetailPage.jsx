@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import {
   ChevronLeft, Package, Printer, ExternalLink, AlertTriangle, MapPin, Undo2, RotateCw,
 } from 'lucide-react';
@@ -42,6 +42,12 @@ export default function ShipmentDetailPage() {
   const { shipmentId } = useParams();
   const navigate = useNavigate();
   const { t, language } = useI18n();
+  // Opened from an item's page: back is that item, not the shipments queue
+  // (where a delivered or cancelled shipment isn't even listed).
+  const location = useLocation();
+  const fromItem = location.state?.fromItem;
+  const goBack = () => (fromItem ? navigate(-1) : navigate('/shipments'));
+  const backLabel = fromItem ? t('shipDetailBackToItem') : t('shipDetailBack');
   const [shipment, setShipment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -101,8 +107,8 @@ export default function ShipmentDetailPage() {
   if (notFound || !shipment) {
     return (
       <div>
-        <button onClick={() => navigate('/shipments')} className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 mb-4">
-          <ChevronLeft size={13} /> {t('shipDetailBack')}
+        <button onClick={goBack} className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 mb-4">
+          <ChevronLeft size={13} /> {backLabel}
         </button>
         <div className="bg-white rounded-lg border border-slate-200">
           <EmptyState icon={Package} title={t('shipDetailNotFound')} />
@@ -130,8 +136,8 @@ export default function ShipmentDetailPage() {
   return (
     <div>
       {/* Breadcrumb */}
-      <button onClick={() => navigate('/shipments')} className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 mb-3">
-        <ChevronLeft size={13} /> {t('shipDetailBack')}
+      <button onClick={goBack} className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 mb-3">
+        <ChevronLeft size={13} /> {backLabel}
       </button>
 
       {/* Header */}

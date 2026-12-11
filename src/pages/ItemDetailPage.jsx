@@ -1052,7 +1052,7 @@ export default function ItemDetailPage({ auth }) {
           {shipment && (
             <ShipmentPanel
               shipment={shipment}
-              onOpen={() => navigate(`/shipments/${shipment.shipment_id}`)}
+              onOpen={() => navigate(`/shipments/${shipment.shipment_id}`, { state: { fromItem: itemId } })}
               t={t}
             />
           )}

@@ -254,6 +254,7 @@ const translations = {
     packFailed: "Couldn't pack this shipment",
     // Shipment detail
     shipDetailBack: 'Shipments',
+    shipDetailBackToItem: 'Back to the item',
     shipDetailNotFound: 'Shipment not found',
     shipTimeline: 'Timeline',
     shipNoTimeline: 'No events yet',
@@ -1052,6 +1053,7 @@ const translations = {
     packFailed: 'No se pudo empaquetar este envío',
     // Detalle de envío
     shipDetailBack: 'Envíos',
+    shipDetailBackToItem: 'Volver al objeto',
     shipDetailNotFound: 'Envío no encontrado',
     shipTimeline: 'Cronología',
     shipNoTimeline: 'Todavía no hay eventos',
@@ -1848,6 +1850,7 @@ const translations = {
     packFailed: 'No s\'ha pogut empaquetar aquest enviament',
     // Detall d'enviament
     shipDetailBack: 'Enviaments',
+    shipDetailBackToItem: "Tornar a l'objecte",
     shipDetailNotFound: 'Enviament no trobat',
     shipTimeline: 'Cronologia',
     shipNoTimeline: 'Encara no hi ha esdeveniments',
