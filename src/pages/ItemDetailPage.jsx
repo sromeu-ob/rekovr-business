@@ -4,7 +4,7 @@ import {
   ArrowLeft, MapPin, Clock, Tag, Sparkles, ChevronRight, CalendarDays,
   Pencil, HandshakeIcon, X, AlertTriangle, CheckCircle2, Loader2,
   Link, QrCode, Copy, Check, IdCard, UserCheck, Eye, EyeOff, Phone, Package,
-  Mail, Hourglass, Building2, ArrowRightLeft,
+  Mail, Hourglass, Building2, ArrowRightLeft, Truck, ExternalLink,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import mapboxgl from 'mapbox-gl';
@@ -20,6 +20,7 @@ import { ScoreRing, Button, Modal, Select, Textarea, Label } from '../components
 import useSites from '../hooks/useSites';
 import { timeAgo } from '../lib/timeAgo';
 import { matchStatusLabel, coverageSubtext, matchStatusHint } from '../lib/matchStatus';
+import { shipmentStatusLabel, shipmentStatusTone } from '../lib/shipmentStatus';
 
 mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
 
@@ -272,6 +273,13 @@ const TL_DOT = {
   pickup_qr_issued:    'bg-teal-300',
   pickup_confirmed:    'bg-teal-500',
   shipment_delivered:  'bg-teal-500',
+  shipment_packed:     'bg-teal-300',
+  shipment_in_transit: 'bg-teal-400',
+  shipment_out_for_delivery: 'bg-teal-400',
+  shipment_issue:      'bg-rose-400',
+  shipment_returned:   'bg-rose-400',
+  shipment_requeued:   'bg-amber-400',
+  shipment_cancelled:  'bg-slate-400',
   document_revealed:   'bg-violet-400',
   owner_contacted:     'bg-sky-400',
   claimant_invited:    'bg-sky-400',
@@ -323,6 +331,22 @@ function timelineLabel(ev, t) {
         : t('tlPickupConfirmed'));
     case 'shipment_delivered':
       return t('tlShipmentDelivered');
+    case 'shipment_packed':
+      return t('tlShipmentPacked');
+    case 'shipment_in_transit':
+      return t('tlShipmentInTransit');
+    case 'shipment_out_for_delivery':
+      return t('tlShipmentOutForDelivery');
+    case 'shipment_issue':
+      return ev.reason
+        ? t('tlShipmentIssue').replace('{reason}', ev.reason)
+        : t('tlShipmentIssueNoReason');
+    case 'shipment_returned':
+      return t('tlShipmentReturned');
+    case 'shipment_requeued':
+      return t('tlShipmentRequeued');
+    case 'shipment_cancelled':
+      return byActor(t('tlShipmentCancelled'));
     case 'document_revealed':
       return byActor(t('tlDocRevealed'));
     case 'owner_contacted':
@@ -420,6 +444,88 @@ function PanelCard({ icon: Icon, title, chip, children, testId }) {
   );
 }
 
+const SHIP_CHIP = {
+  amber:   'bg-amber-50 text-amber-700',
+  teal:    'bg-teal-50 text-teal-700',
+  slate:   'bg-slate-100 text-slate-600',
+  emerald: 'bg-emerald-50 text-emerald-700',
+  red:     'bg-red-50 text-red-700',
+};
+
+// Where a parcel on its way is, on the rail: getting it ready at the desk,
+// with the courier, out for delivery, delivered.
+const SHIP_RAIL = [
+  ['awaiting_packing', 'packed', 'awaiting_pickup'],
+  ['in_transit'],
+  ['out_for_delivery'],
+  ['delivered'],
+];
+
+// The item's home delivery, so whoever opens the item sees where its parcel
+// is without going to the shipments queue. The latest one: a delivery called
+// off and paid again leaves the cancelled one behind.
+function ShipmentPanel({ shipment, onOpen, t }) {
+  const step = SHIP_RAIL.findIndex(states => states.includes(shipment.status));
+  const dest = shipment.destination || {};
+  const place = [dest.city, dest.country].filter(Boolean).join(', ');
+  return (
+    <PanelCard
+      icon={Truck}
+      title={t('itemShipmentTitle')}
+      testId="item-shipment-panel"
+      chip={(
+        <span
+          data-testid="item-shipment-status"
+          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${SHIP_CHIP[shipmentStatusTone(shipment.status)]}`}
+        >
+          {shipmentStatusLabel(shipment.status, t)}
+        </span>
+      )}
+    >
+      {step >= 0 && (
+        <div className="flex items-center gap-1.5 mb-3" aria-hidden="true">
+          {SHIP_RAIL.map((_, i) => (
+            <span key={i} className={`h-1 flex-1 rounded-full ${i <= step ? 'bg-teal-500' : 'bg-slate-200'}`} />
+          ))}
+        </div>
+      )}
+      {place && (
+        <p className="flex items-center gap-1.5 text-xs text-slate-600 mb-2">
+          <MapPin size={12} className="text-slate-400 flex-shrink-0" />
+          {t('itemShipmentTo').replace('{place}', place)}
+        </p>
+      )}
+      {shipment.tracking_number ? (
+        <div className="flex items-center justify-between gap-3 text-xs mb-2">
+          <span className="text-slate-400">{t('shipFactTracking')}</span>
+          {shipment.tracking_url ? (
+            <a
+              href={shipment.tracking_url}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="item-shipment-tracking"
+              className="inline-flex items-center gap-1 font-mono text-teal-700 hover:text-teal-800 truncate"
+            >
+              {shipment.tracking_number} <ExternalLink size={11} className="flex-shrink-0" />
+            </a>
+          ) : (
+            <span data-testid="item-shipment-tracking" className="font-mono text-slate-900 truncate">{shipment.tracking_number}</span>
+          )}
+        </div>
+      ) : (
+        <p className="text-[11px] text-slate-400 leading-snug mb-2">{t('itemShipmentNoTracking')}</p>
+      )}
+      <button
+        onClick={onOpen}
+        data-testid="item-shipment-open"
+        className="text-xs font-semibold text-teal-700 hover:text-teal-800 transition-colors"
+      >
+        {t('itemShipmentOpen')} →
+      </button>
+    </PanelCard>
+  );
+}
+
 export default function ItemDetailPage({ auth }) {
   const { itemId } = useParams();
   const navigate = useNavigate();
@@ -455,6 +561,7 @@ export default function ItemDetailPage({ auth }) {
 
   useEffect(() => { loadInvites(); }, [loadInvites]);
   const [deliveryRecord, setDeliveryRecord] = useState(null);
+  const [shipment, setShipment] = useState(null);
   const [revealedDocNumber, setRevealedDocNumber] = useState(null);
   const [revealing, setRevealing] = useState(false);
   const [revealError, setRevealError] = useState(null);
@@ -513,6 +620,10 @@ export default function ItemDetailPage({ auth }) {
         api.get(`/business/items/${itemId}/timeline`)
           .then(r => setTimeline(r.data?.events || []))
           .catch(() => {});
+        // Newest first: the parcel the item is on (or was last on).
+        api.get('/business/shipments', { params: { item_id: itemId } })
+          .then(r => setShipment(r.data?.shipments?.[0] || null))
+          .catch(() => setShipment(null));
         if (['returned', 'recovered'].includes(itemRes.data?.status)) {
           // Delivered → the panel shows the resolution, not an open queue
           const [winRes, discRes] = await Promise.all([
@@ -936,6 +1047,14 @@ export default function ItemDetailPage({ auth }) {
                 })}
               </div>
             </PanelCard>
+          )}
+
+          {shipment && (
+            <ShipmentPanel
+              shipment={shipment}
+              onOpen={() => navigate(`/shipments/${shipment.shipment_id}`)}
+              t={t}
+            />
           )}
 
           {/* Matches — state-aware: open queue vs delivered resolution */}
