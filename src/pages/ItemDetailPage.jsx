@@ -267,6 +267,7 @@ const TL_DOT = {
   info_requested:      'bg-amber-400',
   match_accepted:      'bg-teal-500',
   match_rejected:      'bg-rose-400',
+  claimant_declined:   'bg-slate-400',
   delivered:           'bg-teal-500',
   moved:               'bg-slate-500',
   paid:                'bg-teal-400',
@@ -317,6 +318,8 @@ function timelineLabel(ev, t) {
       return ev.actor_name
         ? t('tlRejectedBy').replace('{name}', ev.actor_name)
         : t('tlRejected');
+    case 'claimant_declined':
+      return t('tlClaimantDeclined');
     case 'delivered':
       return byActor(t('tlDelivered').replace('{name}', ev.recipient_name || '—'));
     case 'paid':

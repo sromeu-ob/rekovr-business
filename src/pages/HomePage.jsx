@@ -208,6 +208,7 @@ const ACT_DOT = {
   verification_scored: 'bg-teal-300',
   match_accepted:      'bg-teal-600',
   match_rejected:      'bg-rose-400',
+  claimant_declined:   'bg-slate-400',
   delivered:           'bg-teal-500',
 };
 
@@ -222,6 +223,8 @@ function activityLabel(ev, t) {
       return ev.actor_name ? t('tlAcceptedBy').replace('{name}', ev.actor_name) : t('tlAccepted');
     case 'match_rejected':
       return ev.actor_name ? t('tlRejectedBy').replace('{name}', ev.actor_name) : t('tlRejected');
+    case 'claimant_declined':
+      return t('tlClaimantDeclined');
     case 'delivered':
       return t('tlDelivered').replace('{name}', ev.recipient_name || '—');
     default:
