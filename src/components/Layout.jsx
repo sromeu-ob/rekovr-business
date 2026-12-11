@@ -223,7 +223,7 @@ export default function Layout({ children, auth, onLogout }) {
       </aside>
 
       {/* Main content */}
-      <main className="lg:ml-56 flex-1 px-6 py-6 pt-18 lg:px-8 lg:py-8 min-h-screen">
+      <main className="lg:ml-56 flex-1 min-w-0 px-6 py-6 pt-18 lg:px-8 lg:py-8 min-h-screen">
         {children}
       </main>
 
